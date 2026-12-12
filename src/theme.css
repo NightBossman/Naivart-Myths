@@ -126,7 +126,7 @@ nav button::after {
 button.primary::after { background: var(--gold); }
 button:hover { filter: brightness(1.09); transform: translateY(-2px); }
 button:active { transform: translateY(2px); }
-:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
 aside, footer { position: fixed; bottom: var(--step); z-index: 1; }
 aside { right: var(--step); display: flex; gap: var(--small); }
 .round { padding: 0; width: var(--hit); height: var(--hit); border-radius: 50%; }
@@ -152,6 +152,7 @@ dialog.leaving, dialog.leaving::backdrop { animation: leave var(--speed) forward
 dialog .round { position: absolute; top: var(--step); right: var(--step); font-size: .82em; }
 dialog > :not(:first-child, .round) { margin-top: var(--step); }
 h2 { color: var(--clay); padding-inline: var(--large); font-size: 1.45em; }
+h2:focus { outline: none; }
 label { display: flex; align-items: center; justify-content: space-between; gap: var(--small); }
 form label { display: grid; justify-content: stretch; }
 input {
@@ -224,8 +225,32 @@ fieldset p { margin-block: var(--small); font-size: .9em; }
   dialog:has(fieldset) > :not(:first-child, .round) { margin-top: var(--small); }
   dialog:has(fieldset) h2 { min-height: var(--hit); }
 }
-summary { text-align: center; cursor: pointer; text-decoration: underline; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .65em; user-select: text; }
+dialog:has(details[open]) { width: min(92vw, 33em); }
+summary { text-align: center; cursor: pointer; color: var(--teal); text-decoration: underline; }
+.licenses {
+  animation: appear var(--speed);
+  margin-top: var(--step);
+  padding: var(--step) var(--small) var(--step) var(--step);
+  border: 2px solid var(--copper);
+  border-radius: 12px;
+  background: var(--ivory);
+}
+.licenses pre {
+  margin: 0;
+  padding-right: var(--step);
+  max-height: 41dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--copper) var(--paper);
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: .83em;
+  line-height: 1.4;
+  user-select: text;
+}
 .error { color: var(--clay); overflow-wrap: anywhere; }
 .camp section {
   position: absolute;

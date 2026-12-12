@@ -17,6 +17,8 @@ export const words = {
   full: "Pełny ekran",
   window: "Tryb okienkowy",
   reduced: "Ogranicz animacje",
+  rtss: "Nakładka RTSS",
+  rtssHint: "Uruchom RTSS przed grą. Licznik FPS w nakładce mierzy jej odświeżanie.",
   sound: "Dźwięk",
   mute: "Wycisz wszystko",
   master: "Głośność",

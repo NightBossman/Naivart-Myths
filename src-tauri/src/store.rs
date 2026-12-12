@@ -30,6 +30,8 @@ pub struct Settings {
     pub fullscreen: bool,
     pub reduced: bool,
     #[serde(default)]
+    pub rtss: bool,
+    #[serde(default)]
     pub audio: Mix,
 }
 
@@ -166,6 +168,7 @@ mod tests {
         let settings = Settings {
             fullscreen: true,
             reduced: false,
+            rtss: true,
             audio: Mix {
                 master: 42,
                 music: 0,
@@ -199,6 +202,7 @@ mod tests {
         let mut store = Store::open(file.clone()).unwrap();
         let mut settings = store.profile.settings;
         assert!(settings.fullscreen && settings.reduced);
+        assert!(!settings.rtss);
         assert_eq!(settings.audio, Mix::default());
         settings.audio.music = 101;
         assert_eq!(store.configure(settings), Err(Failure::Write));

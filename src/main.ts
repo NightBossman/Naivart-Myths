@@ -14,7 +14,7 @@ import "./theme.css";
 
 type Profile = {
   villages: (string | null)[];
-  settings: { fullscreen: boolean; reduced: boolean; audio: Mix };
+  settings: { fullscreen: boolean; reduced: boolean; rtss: boolean; audio: Mix };
 };
 
 const main = document.querySelector("main") as HTMLElement;
@@ -62,9 +62,11 @@ function close() {
 function panel(title: string, ...content: HTMLElement[]) {
   const heading = node("h2", title);
   heading.id = "heading";
+  heading.tabIndex = -1;
   dialog.replaceChildren(heading, ...content, button(t.close, X, close, "round"));
   if (!dialog.open) dialog.showModal();
-  dialog.querySelector<HTMLElement>("input, button")?.focus();
+  const first = dialog.querySelector<HTMLElement>("input, button, summary");
+  (first?.matches('input[type="checkbox"]') ? heading : first)?.focus();
 }
 
 function fail(error: unknown) {
@@ -154,6 +156,8 @@ function options() {
   }
   const full = toggle(t.full, profile.settings.fullscreen);
   const reduced = toggle(t.reduced, profile.settings.reduced);
+  const rtss = toggle(t.rtss, profile.settings.rtss);
+  rtss.row.title = t.rtssHint;
   const mute = toggle(t.mute, audio.muted);
   mute.input.onchange = () => {
     audio.muted = mute.input.checked;
@@ -203,15 +207,26 @@ function options() {
   select(currentTheme());
   sound.append(node("legend", t.sound), mute.row, volume("master"), volume("music"),
     volume("effects"), node("p", t.listen), preview);
-  panel(t.options, full.row, reduced.row, sound, button(t.apply, Check, () => {
-    const settings = { fullscreen: full.input.checked, reduced: reduced.input.checked, audio };
+  panel(t.options, full.row, reduced.row, rtss.row, sound, button(t.apply, Check, () => {
+    const settings = {
+      fullscreen: full.input.checked, reduced: reduced.input.checked, rtss: rtss.input.checked, audio,
+    };
     void commit("configure", { settings });
   }, "primary"));
 }
 
 function credits() {
   const details = node("details");
-  details.append(node("summary", t.licenses), node("pre", [lucide, alegreya, cinzel].join("\n\n")));
+  const frame = node("div", "", "licenses");
+  const licenses = [lucide, alegreya, cinzel].map(license =>
+    license.trim().replaceAll("\r\n", "\n").replace(/([^\n])\n(?!\n)/g, "$1 ")
+  );
+  const text = node("pre", licenses.join("\n\n"));
+  text.tabIndex = 0;
+  text.setAttribute("role", "region");
+  text.setAttribute("aria-label", t.licenses);
+  frame.append(text);
+  details.append(node("summary", t.licenses), frame);
   panel(t.credits, node("p", t.design), node("p", t.artwork), details);
 }
 
@@ -270,13 +285,15 @@ function render() {
 }
 
 dialog.oncancel = event => { event.preventDefault(); close(); };
+document.addEventListener("contextmenu", event => event.preventDefault());
 function wakeAudio() {
   if (profile) wake();
 }
 document.addEventListener("pointerdown", wakeAudio, true);
 document.addEventListener("click", wakeAudio, true);
 document.onkeydown = event => {
-  if (!event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) wakeAudio();
+  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+  if (!event.repeat) wakeAudio();
   if (event.key === keys.fullscreen) event.preventDefault();
   if (event.repeat || dialog.open || busy || !profile) return;
   if (event.key === keys.fullscreen) toggleScreen();

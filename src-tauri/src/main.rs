@@ -1,5 +1,7 @@
 // Ten moduł łączy okno Windows z profilem gracza.
 #![windows_subsystem = "windows"]
+#[cfg(windows)]
+mod overlay;
 mod store;
 
 use std::sync::Mutex;
@@ -44,17 +46,20 @@ fn configure(
                 .set_fullscreen(settings.fullscreen)
                 .map_err(|_| Failure::Display)?;
         }
-        store.configure(settings).inspect_err(|_| {
+        let profile = store.configure(settings).inspect_err(|_| {
             if last != settings.fullscreen {
                 let _ = window.set_fullscreen(last);
             }
-        })
+        })?;
+        #[cfg(windows)]
+        overlay::configure(&window, settings.rtss);
+        Ok(profile)
     })
 }
 
 #[tauri::command]
-fn quit(app: tauri::AppHandle) {
-    app.exit(0);
+fn quit(window: WebviewWindow) -> Result<(), Failure> {
+    window.close().map_err(|_| Failure::Display)
 }
 
 fn main() {
@@ -66,6 +71,18 @@ fn main() {
             let store = Store::open(path);
             if store.as_ref().is_ok_and(|s| s.profile.settings.fullscreen) {
                 window.set_fullscreen(true)?;
+            }
+            #[cfg(windows)]
+            {
+                window.on_window_event(|event| {
+                    if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                        overlay::stop();
+                    }
+                });
+                overlay::configure(
+                    &window,
+                    store.as_ref().is_ok_and(|s| s.profile.settings.rtss),
+                );
             }
             app.manage(Mutex::new(store));
             window.show()?;
