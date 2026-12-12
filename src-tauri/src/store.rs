@@ -54,6 +54,13 @@ struct Roles {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ConstructionLimits {
+    total: usize,
+    per_kind: usize,
+}
+
+#[derive(Deserialize)]
 struct Rules {
     stock: [u32; 4],
     goods: [String; 4],
@@ -65,6 +72,8 @@ struct Rules {
     outside_capital: Vec<String>,
     limits: Roles,
     expansion: Vec<u8>,
+    #[serde(rename = "constructionLimits")]
+    construction_limits: ConstructionLimits,
     #[serde(rename = "constructionSeconds")]
     construction_seconds: Vec<u64>,
     #[serde(rename = "constructionOffset")]
@@ -97,6 +106,21 @@ struct Construction {
     remaining: u64,
 }
 
+// Starszy zapis zawierał pojedynczą budowę albo null.
+fn construction<'de, D: serde::Deserializer<'de>>(data: D) -> Result<Vec<Construction>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Jobs {
+        List(Vec<Construction>),
+        Single(Construction),
+    }
+    Ok(match Option::<Jobs>::deserialize(data)? {
+        Some(Jobs::List(jobs)) => jobs,
+        Some(Jobs::Single(job)) => vec![job],
+        None => Vec::new(),
+    })
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 struct Village {
     stock: [u32; 4],
@@ -108,8 +132,8 @@ struct Village {
     remainder: [u16; 4],
     #[serde(default)]
     ready: [u64; 8],
-    #[serde(default)]
-    construction: Option<Construction>,
+    #[serde(default, deserialize_with = "construction")]
+    construction: Vec<Construction>,
 }
 
 impl Default for Village {
@@ -123,19 +147,34 @@ impl Default for Village {
             updated: 0,
             remainder: [0; 4],
             ready: [0; 8],
-            construction: None,
+            construction: Vec::new(),
         }
     }
 }
 
 impl Village {
     fn valid(&self, capital: bool) -> bool {
-        if !self.valid_state(capital) {
+        let limits = &RULES.construction_limits;
+        if self.construction.len() > limits.total || !self.valid_state(capital) {
             return false;
         }
-        let Some(job) = self.construction else {
-            return true;
-        };
+        let mut occupied = [false; SITE_COUNT];
+        let mut counts = [0; 2];
+        for &job in &self.construction {
+            if !self.valid_job(job, capital) || occupied[job.index] {
+                return false;
+            }
+            occupied[job.index] = true;
+            let kind = usize::from(RULES.goods.contains(&RULES.sites[job.index]));
+            counts[kind] += 1;
+            if counts[kind] > limits.per_kind {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn valid_job(&self, job: Construction, capital: bool) -> bool {
         let Some(place) = RULES.sites.get(job.index) else {
             return false;
         };
@@ -460,16 +499,11 @@ mod tests {
         store.found(0, "Gród", None, 100).unwrap();
         let mut progress = store.profile.progress[0].clone();
         progress.capital.levels[1] = 5;
-        progress.capital.construction = Some(Construction {
-            index: 0,
-            remaining: 15,
-        });
+        let job = |index, remaining| Construction { index, remaining };
+        progress.capital.construction = vec![job(0, 15), job(8, 7), job(16, 50)];
         let village = Village {
             updated: 100,
-            construction: Some(Construction {
-                index: 8,
-                remaining: 7,
-            }),
+            construction: vec![job(8, 7), job(7, 5), job(0, 10)],
             ..Village::default()
         };
         progress.settlements.push(Settlement {
@@ -479,7 +513,12 @@ mod tests {
         store.save_progress(0, progress.clone()).unwrap();
         for (index, remaining) in [(0, 0), (0, 16), (8, 11), (17, 1), (SITE_COUNT, 1)] {
             let mut invalid = progress.clone();
-            invalid.capital.construction = Some(Construction { index, remaining });
+            invalid.capital.construction = vec![job(index, remaining)];
+            assert_eq!(store.save_progress(0, invalid), Err(Failure::Write));
+        }
+        for indices in [vec![0, 0], vec![7, 8, 9], vec![0, 15, 16], vec![0, 1, 7, 8]] {
+            let mut invalid = progress.clone();
+            invalid.capital.construction = indices.into_iter().map(|i| job(i, 1)).collect();
             assert_eq!(store.save_progress(0, invalid), Err(Failure::Write));
         }
         let mut invalid = progress.clone();
@@ -490,6 +529,24 @@ mod tests {
             progress
         );
         fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn single_construction_keeps_its_remaining_time() {
+        let mut old = serde_json::to_value(Progress::default()).unwrap();
+        old["construction"] = serde_json::json!({"index": 7, "remaining": 4});
+        let progress: Progress = serde_json::from_value(old.clone()).unwrap();
+        assert!(progress.valid());
+        assert_eq!(
+            progress.capital.construction,
+            [Construction {
+                index: 7,
+                remaining: 4
+            }]
+        );
+        old["construction"] = serde_json::Value::Null;
+        let idle: Progress = serde_json::from_value(old).unwrap();
+        assert_eq!(idle, Progress::default());
     }
 
     #[test]
@@ -504,8 +561,8 @@ mod tests {
         data["settlements"][0]["name"] = "Gaj".into();
         let mut progress: Progress = serde_json::from_value(data).unwrap();
         assert!(progress.valid());
-        assert_eq!(progress.capital.construction, None);
-        assert_eq!(progress.settlements[0].village.construction, None);
+        assert!(progress.capital.construction.is_empty());
+        assert!(progress.settlements[0].village.construction.is_empty());
         assert_eq!(progress.capital.levels[15], 6);
         assert_eq!(
             progress.capital.levels,

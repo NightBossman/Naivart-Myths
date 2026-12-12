@@ -24,7 +24,7 @@ const training = {
 } as const;
 export const goods = rules.goods as Good[];
 export const sites = rules.sites as Place[];
-export const { expansion, limits } = rules;
+export const { expansion, limits, constructionLimits } = rules;
 const offsets: Partial<Record<Place, number>> = rules.constructionOffset;
 
 // Indeks na wspólnej skali czasu zależy od obecnego poziomu i rodzaju miejsca.
@@ -32,13 +32,14 @@ export function constructionSeconds(place: Place, level: number) {
   return rules.constructionSeconds[level + (offsets[place] ?? 0)];
 }
 
+export type Construction = { index: number; remaining: number };
 export type Village = {
   levels: number[];
   stock: number[];
   updated: number;
   remainder: number[];
   ready: number[];
-  construction: { index: number; remaining: number } | null;
+  construction: Construction[];
 };
 export type Progress = Village & { latest: number; settlements: (Village & { name: string })[] };
 
@@ -89,7 +90,7 @@ export const { harvestInterval } = rules;
 export function newSettlement(name: string, now: number): Village & { name: string } {
   return {
     name, updated: now, levels: sites.map(place => isMilitary(place) ? 0 : 1), stock: [...rules.stock],
-    remainder: goods.map(() => 0), ready: fields.map(() => 0), construction: null,
+    remainder: goods.map(() => 0), ready: fields.map(() => 0), construction: [],
   };
 }
 
@@ -152,19 +153,22 @@ function deliver(village: Village, elapsed: number) {
 
 // Do chwili ukończenia prac obowiązują stare stawki i pojemności, również po wczytaniu.
 export function produce(village: Village, now: number) {
-  if (now <= village.updated) return;
-  const job = village.construction;
-  const elapsed = village.updated || job ? Math.min(now - village.updated, 365 * 24 * hour) : 0;
+  const completed: { index: number; level: number }[] = [];
+  if (now <= village.updated) return completed;
+  let elapsed = village.updated || village.construction.length ? Math.min(now - village.updated, 365 * 24 * hour) : 0;
   village.updated = now;
-  if (job && elapsed >= job.remaining) {
-    deliver(village, job.remaining);
-    const level = ++village.levels[job.index];
-    village.construction = null;
-    deliver(village, elapsed - job.remaining);
-    return { index: job.index, level };
+  while (elapsed && village.construction.length) {
+    const step = Math.min(elapsed, ...village.construction.map(job => job.remaining));
+    deliver(village, step);
+    elapsed -= step;
+    for (const job of village.construction) {
+      job.remaining -= step;
+      if (!job.remaining) completed.push({ index: job.index, level: ++village.levels[job.index] });
+    }
+    if (completed.length) village.construction = village.construction.filter(job => job.remaining);
   }
-  if (job) job.remaining -= elapsed;
   deliver(village, elapsed);
+  return completed;
 }
 
 export function advance(progress: Progress, now: number) {
@@ -235,6 +239,20 @@ export function funding(village: Village, price: number[]) {
   return { wait };
 }
 
+// Przy dwóch zajętych miejscach jednego rodzaju trzeba poczekać na zwolnienie właśnie takiego miejsca.
+export function constructionBlock(village: Village, index: number) {
+  const jobs = village.construction;
+  const current = jobs.find(job => job.index === index);
+  if (current) return { reason: "current", job: current } as const;
+  const field = isField(sites[index]);
+  const similar = jobs.filter(job => isField(sites[job.index]) === field);
+  const sameKindFull = similar.length >= constructionLimits.perKind;
+  if (!sameKindFull && jobs.length < constructionLimits.total) return;
+  const reason = sameKindFull ? (field ? "fields" : "buildings") : "total";
+  const job = (sameKindFull ? similar : jobs).reduce((a, b) => a.remaining <= b.remaining ? a : b);
+  return { reason, job } as const;
+}
+
 export function develop(village: Village, capital: boolean, index: number, action: "upgrade" | "gather") {
   const place = sites[index];
   const level = village.levels[index];
@@ -245,11 +263,11 @@ export function develop(village: Village, capital: boolean, index: number, actio
     village.stock[goods.indexOf(place)] += crop.amount;
     village.ready[index - firstField] = village.updated + harvestInterval;
   } else {
-    if (village.construction || level >= maximum(place, capital) || requirements(village, place).some(r => !r.met)) return false;
+    if (constructionBlock(village, index) || level >= maximum(place, capital) || requirements(village, place).some(r => !r.met)) return false;
     const price = costs(village, place, level + 1);
     if (price.some((value, i) => village.stock[i] < value)) return false;
     village.stock = village.stock.map((value, i) => value - price[i]);
-    village.construction = { index, remaining: constructionSeconds(place, level) };
+    village.construction.push({ index, remaining: constructionSeconds(place, level) });
   }
   return true;
 }

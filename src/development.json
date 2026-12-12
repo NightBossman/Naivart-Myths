@@ -18,6 +18,7 @@
   "goods": ["wood", "clay", "iron", "grain"],
   "stock": [80, 60, 40, 100],
   "expansion": [5, 10],
+  "constructionLimits": { "total": 3, "perKind": 2 },
   "constructionSeconds": [
     10, 15, 30, 60, 120, 210, 330, 480, 720, 1080,
     1500, 2100, 3000, 4200, 5400, 7200, 9000, 10800, 13500, 16200,
