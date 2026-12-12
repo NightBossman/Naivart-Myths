@@ -1,0 +1,37 @@
+<!-- Cztery rysunki przedstawiają kłody, glinę, bryły żelaza i kłosy zboża. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 32" shape-rendering="crispEdges">
+  <title>Surowce</title>
+  <defs>
+    <g id="log" stroke="#35170e" stroke-width="1.5" stroke-linejoin="round">
+      <path fill="#8b4022" d="M2 7 15 1h5l3 4v5L9 17H4l-3-4Z"/>
+      <path fill="#e69a4d" stroke="none" d="M3 8 15 2h5v2L7 10Z"/>
+      <path stroke="#562218" d="m10 14 12-6M9 10l10-5"/>
+      <path fill="#ffc16b" d="M1 8l5-1 4 3v5l-3 2H4l-3-4Z"/>
+      <path fill="#b85b26" stroke="none" d="M3 10h4v4H5v-2H3Z"/>
+    </g>
+    <g id="brick" stroke="#501d17" stroke-linejoin="round" stroke-width="1.2">
+      <path fill="#bc4023" d="M0 5 10 0l8 3v6L8 14l-8-3Z"/>
+      <path fill="#ff9850" d="m0 5 10-5 8 3L8 8Z"/>
+      <path fill="#ed6031" d="m0 5 8 3v6l-8-3Z"/>
+      <path fill="#ffc27b" stroke="none" d="m2 5 8-4 3 1-9 4Z"/>
+    </g>
+    <g id="ore" stroke="#172039" stroke-width="1.2" stroke-linejoin="round">
+      <path fill="#637999" d="M0 11 4 3l8-3 6 6 1 7-5 4-10-1Z"/>
+      <path fill="#bccfdb" d="m0 11 4-8 8-3-1 5-6 7Z"/>
+      <path fill="#3c465d" d="m5 12 6-7 7 1-6 8-8 2Z"/>
+      <path fill="#fff9de" stroke="none" d="M2 9 5 4l5-2-2 3Z"/>
+    </g>
+    <g id="ear" stroke="#743913" stroke-width="1">
+      <path stroke="#e99620" stroke-width="2" d="M0 8v20"/>
+      <path fill="#ffb01c" d="M0 1q-5 6 0 9 5-3 0-9M0 14q-6-2-5-8 5 1 5 8 0-7 5-8 1 6-5 8M0 20q-6-2-5-8 5 1 5 8 0-7 5-8 1 6-5 8"/>
+      <path stroke="#fff499" stroke-width="2" d="M0 4v3m-4 2 2 2m4 0 2-2m-8 6 2 2m4 0 2-2"/>
+    </g>
+  </defs>
+  <use href="#log" x="1" y="9"/><use href="#log" x="8" y="13"/><use href="#log" x="5" y="2"/>
+  <use href="#brick" x="33" y="12"/><use href="#brick" x="44" y="15"/><use href="#brick" x="39" y="5"/>
+  <use href="#ore" x="69" y="3"/><use href="#ore" x="76" y="11"/><use href="#ore" x="65" y="13"/>
+  <use href="#ear" transform="translate(103 6) rotate(-23) scale(.9)"/>
+  <use href="#ear" transform="translate(122 5) rotate(23) scale(.9)"/>
+  <use href="#ear" transform="translate(112 1)"/>
+  <path fill="#e35a22" stroke="#67291c" d="M108 22h9v4h-9z"/>
+</svg>

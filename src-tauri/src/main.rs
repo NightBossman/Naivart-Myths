@@ -5,7 +5,7 @@ mod overlay;
 mod store;
 
 use std::sync::Mutex;
-use store::{Failure, Profile, Settings, Store};
+use store::{Failure, Profile, Progress, Settings, Store};
 use tauri::{Manager, State, WebviewWindow};
 
 type Session = Mutex<Result<Store, Failure>>;
@@ -31,6 +31,15 @@ fn found(
     previous: Option<String>,
 ) -> Result<Profile, Failure> {
     access(&session, |store| store.found(slot, &name, previous))
+}
+
+#[tauri::command]
+fn save_progress(
+    session: State<Session>,
+    slot: usize,
+    progress: Progress,
+) -> Result<Profile, Failure> {
+    access(&session, |store| store.save_progress(slot, progress))
 }
 
 #[tauri::command]
@@ -88,7 +97,13 @@ fn main() {
             window.show()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![profile, found, configure, quit])
+        .invoke_handler(tauri::generate_handler![
+            profile,
+            found,
+            save_progress,
+            configure,
+            quit
+        ])
         .run(tauri::generate_context!())
         .expect("Nie udało się uruchomić gry");
 }

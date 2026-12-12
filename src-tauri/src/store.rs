@@ -35,10 +35,33 @@ pub struct Settings {
     pub audio: Mix,
 }
 
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
+pub struct Progress {
+    stock: [u32; 4],
+    levels: [u8; 15],
+}
+
+impl Default for Progress {
+    fn default() -> Self {
+        Self {
+            stock: [80, 60, 40, 100],
+            levels: [1; 15],
+        }
+    }
+}
+
+impl Progress {
+    fn valid(&self) -> bool {
+        self.levels.iter().all(|level| (1..=3).contains(level))
+    }
+}
+
 #[derive(Clone, Default, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Profile {
     pub settings: Settings,
     pub villages: [Option<String>; 3],
+    #[serde(default)]
+    pub progress: [Progress; 3],
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -78,6 +101,7 @@ impl Store {
                 let save: Save = serde_json::from_slice(&bytes).map_err(|_| Failure::Read)?;
                 if save.version != 1
                     || !save.profile.settings.audio.valid()
+                    || !save.profile.progress.iter().all(Progress::valid)
                     || !save
                         .profile
                         .villages
@@ -138,6 +162,19 @@ impl Store {
             return Err(Failure::Slot);
         }
         *entry = Some(name.to_string());
+        next.progress[slot] = Progress::default();
+        self.persist(next)
+    }
+
+    pub fn save_progress(&mut self, slot: usize, progress: Progress) -> Result<Profile, Failure> {
+        let mut next = self.profile.clone();
+        if !matches!(next.villages.get(slot), Some(Some(_))) {
+            return Err(Failure::Slot);
+        }
+        if !progress.valid() {
+            return Err(Failure::Write);
+        }
+        next.progress[slot] = progress;
         self.persist(next)
     }
 
@@ -183,7 +220,8 @@ mod tests {
             Store::open(file.clone()).unwrap().profile,
             Profile {
                 settings,
-                villages: [Some("Rzym".into()), None, Some("Łąka".into())]
+                villages: [Some("Rzym".into()), None, Some("Łąka".into())],
+                ..Profile::default()
             }
         );
         store.found(2, "Las", Some("Łąka".into())).unwrap();
@@ -191,6 +229,28 @@ mod tests {
             Store::open(file.clone()).unwrap().profile.villages[2].as_deref(),
             Some("Las")
         );
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn progress_is_local_to_a_slot_and_resets_on_replacement() {
+        let file = path("progress");
+        let mut store = Store::open(file.clone()).unwrap();
+        let mut progress = Progress::default();
+        progress.levels[14] = 2;
+        progress.stock[3] += 10;
+        assert_eq!(store.save_progress(1, progress), Err(Failure::Slot));
+        store.found(1, "Las", None).unwrap();
+        store.save_progress(1, progress).unwrap();
+        store.found(0, "Las", None).unwrap();
+        let mut invalid = progress;
+        invalid.levels[0] = 0;
+        assert_eq!(store.save_progress(1, invalid), Err(Failure::Write));
+        let mut store = Store::open(file.clone()).unwrap();
+        assert_eq!(store.profile.progress[0], Progress::default());
+        assert_eq!(store.profile.progress[1], progress);
+        store.found(1, "Las", Some("Las".into())).unwrap();
+        assert_eq!(store.profile.progress[1], Progress::default());
         fs::remove_file(file).unwrap();
     }
 
@@ -212,6 +272,7 @@ mod tests {
         let profile = Store::open(file.clone()).unwrap().profile;
         assert_eq!(profile.settings, settings);
         assert_eq!(profile.villages[0].as_deref(), Some("Las"));
+        assert_eq!(profile.progress[0], Progress::default());
         fs::remove_file(file).unwrap();
     }
 

@@ -1,7 +1,9 @@
-// Moduł gromadzi polskie teksty menu i komunikaty warstwy zapisu.
+// Moduł gromadzi polskie teksty gry i komunikaty warstwy zapisu.
 import { productName } from "../src-tauri/tauri.conf.json";
 export const APP_NAME = productName;
+const number = new Intl.NumberFormat("pl");
 export const words = {
+  count: (value: number) => number.format(value),
   start: "Nowa gra",
   load: "Wczytaj grę",
   options: "Ustawienia",
@@ -28,7 +30,20 @@ export const words = {
   listen: "Odsłuch muzyki",
   themes: { menu: "Menu", village: "Osada", battle: "Walka" },
   apply: "Zastosuj",
-  sunrise: "Pierwszy poranek",
+  fields: "Pola surowców",
+  places: {
+    hall: "Ratusz", villa: "Willa", granary: "Spichlerz", market: "Targ",
+    smithy: "Kuźnia", temple: "Świątynia", warehouse: "Magazyn",
+    wood: "Drwalnia", clay: "Glinianka", iron: "Kopalnia żelaza", grain: "Pole zboża",
+  },
+  goods: { wood: "Drewno", clay: "Glina", iron: "Żelazo", grain: "Zboże" },
+  level: (n: number) => `Poziom ${n}`,
+  gather: "Zbierz",
+  bonus: "Do każdego zbioru",
+  upgrade: "Rozbuduj",
+  cost: "Koszt rozbudowy",
+  shortage: "Brakuje surowców",
+  maximum: "Najwyższy poziom",
   view: "Ukryj menu",
   show: "Pokaż menu",
   close: "Zamknij",

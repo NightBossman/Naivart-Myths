@@ -1,0 +1,248 @@
+/* Arkusz nakłada na krajobrazy wspólny pas nawigacji, odznaki i szczegóły wybranego miejsca. */
+.world {
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  animation: appear var(--slow);
+  background: var(--walnut);
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--slow);
+}
+.scene img { width: 100%; height: 100%; display: block; }
+.scene:nth-child(2) { opacity: 0; }
+.outside .scene:nth-child(2) { opacity: 1; }
+.scene[inert] { pointer-events: none; }
+.world header {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--hud);
+  display: flex;
+  align-items: center;
+  gap: var(--small);
+  padding: 0 var(--step);
+  color: var(--ivory);
+  text-shadow: 0 2px var(--walnut);
+  background: var(--timber);
+  border-bottom: 2px solid var(--gold);
+  box-shadow: inset 0 -3px var(--copper), inset 0 -5px var(--walnut), inset 0 2px var(--copper),
+    0 2px var(--walnut), 0 5px 16px var(--veil);
+  font-size: clamp(16px, calc(1.43 * var(--unit)), 36px);
+  transition: transform var(--speed);
+}
+.village-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: var(--hud);
+  color: var(--paper);
+}
+.village-name::before {
+  content: "";
+  position: absolute;
+  left: var(--step);
+  top: 0;
+  width: calc(.84 * var(--hud));
+  height: calc(1.32 * var(--hud));
+  background: url("./sun.svg") center 23% / 92% auto no-repeat, var(--banner);
+  border-inline: 2px solid var(--gold);
+  box-shadow: inset 0 0 0 3px var(--clay), inset 0 0 0 4px var(--gold);
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 84%,0 100%);
+}
+.world .route {
+  width: auto;
+  padding: 0 var(--step);
+  gap: var(--small);
+  height: 76%;
+  min-height: 0;
+  background: var(--timber);
+  color: var(--paper);
+  text-shadow: inherit;
+  border-radius: 2px;
+  border: 1px solid var(--gold);
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px var(--copper), 0 2px 3px var(--walnut);
+}
+.world .route[aria-pressed="true"] { background: var(--action); box-shadow: var(--emboss); }
+.route[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: -.22em;
+  width: .42em;
+  height: .42em;
+  background: var(--rim);
+  border: 1px solid var(--walnut);
+  transform: rotate(45deg);
+}
+.world .route svg { position: static; color: var(--gold); }
+.world .route span { max-width: none; white-space: nowrap; }
+.stock, .tools, .amount, .costs { display: flex; align-items: center; }
+.stock {
+  gap: var(--step);
+  padding-inline: var(--step);
+  margin-inline: auto;
+  justify-content: space-evenly;
+  flex: 1.65;
+  border-inline: 1px solid var(--copper);
+}
+.amount {
+  gap: .22em;
+  font: var(--gold-type);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.world .changed { animation: reward var(--slow) var(--speed); }
+@keyframes reward {
+  35% { transform: scale(1.18); filter: brightness(1.6); color: var(--gold); }
+}
+.amount i {
+  display: block;
+  width: 1.85em;
+  height: 1.85em;
+  background: url("./goods.svg") 0 center / 400% auto no-repeat;
+  filter: drop-shadow(0 2px 1px var(--shade));
+}
+.amount .clay { background-position: 33.333% center; }
+.amount .iron { background-position: 66.667% center; }
+.amount .grain { background-position: 100% center; }
+.tools { gap: var(--small); }
+.world .round {
+  width: calc(var(--hud) * .63);
+  height: calc(var(--hud) * .63);
+  min-height: 0;
+  background: var(--timber);
+  box-shadow: var(--emboss);
+  border: 1px solid var(--walnut);
+  color: var(--gold);
+}
+.world .tools svg { width: 56%; height: 56%; }
+.world :where(button):focus-visible { outline-color: var(--ivory); }
+.world .site {
+  position: absolute;
+  padding: 0;
+  min-height: 0;
+  background: transparent;
+  border: none;
+  border-radius: 34%;
+  box-shadow: none;
+  transform: none;
+  outline: none;
+  pointer-events: none;
+  transition: opacity var(--speed);
+}
+.site::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  clip-path: var(--shape, inset(0 round 34%));
+}
+.site b {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.site strong {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: var(--medal);
+  height: var(--medal);
+  border-radius: 50%;
+  font: var(--gold-type);
+  color: var(--ivory);
+  background: var(--timber);
+  border: 2px solid var(--walnut);
+  box-shadow: var(--emboss);
+  text-shadow: 0 2px var(--walnut);
+  transition: transform var(--speed), filter var(--speed);
+}
+.site strong::before, .site strong::after {
+  content: "";
+  position: absolute;
+  width: 15%;
+  height: 15%;
+  background: var(--rim);
+  border: 1px solid var(--ink);
+  transform: rotate(45deg);
+  left: -9%;
+}
+.site strong::after { left: auto; right: -9%; }
+.site.advanced strong { background: var(--banner); }
+.site.passage strong { background: var(--action); color: var(--gold); }
+.site.passage svg { position: static; width: 58%; height: 58%; }
+.site em {
+  position: absolute;
+  bottom: 116%;
+  left: 50%;
+  opacity: 0;
+  padding: .18em .7em;
+  font: var(--body);
+  background: var(--timber);
+  color: var(--ivory);
+  border: 1px solid var(--gold);
+  text-shadow: 0 1px var(--walnut);
+  box-shadow: 0 2px 6px var(--veil);
+  white-space: nowrap;
+  transform: translate(-50%, 20%);
+  transition: opacity var(--speed), transform var(--speed);
+}
+.site:is(:hover, :focus-visible) b { z-index: 1; }
+.site:is(:hover, :focus-visible) em { opacity: 1; transform: translate(-50%, 0); }
+.site:is(:hover, :focus-visible) strong { transform: scale(1.16); filter: brightness(1.25); }
+.site:active strong { transform: scale(.92); }
+.scenic .site { opacity: 0; }
+.scenic header { transform: translateY(-145%); }
+.scenic header > :not(.tools), .scenic .round:not(:nth-child(3)) { visibility: hidden; }
+.scenic .round:nth-child(3) { transform: translate(110%, calc(var(--hud) * 1.5)); }
+.inspection {
+  text-align: center;
+  background: var(--timber);
+  color: var(--paper);
+  text-shadow: 0 2px var(--walnut);
+  border-radius: 4px;
+}
+.inspection h2, .inspection .rank { color: var(--gold); }
+.inspection .portrait {
+  width: min(16vh, 7em);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border-radius: 50%;
+  border: 3px solid var(--gold);
+  box-shadow: var(--emboss);
+  background-image: url("./settlement.webp");
+}
+.inspection .fields { background-image: url("./fields.webp"); }
+.inspection .costs { justify-content: space-evenly; }
+.inspection .error { color: var(--gold); text-decoration: underline; }
+dialog.inspection button { border-radius: 3px; color: var(--ink); }
+.inspection button.primary { color: var(--ivory); }
+.inspection button.round { border-radius: 50%; }
+.inspection .gather { gap: var(--step); }
+.inspection button:disabled { filter: brightness(.68); transform: none; cursor: inherit; }
+@media (max-width: 1000px) {
+  .world header, .stock, .tools { gap: calc(.6 * var(--small)); }
+  .world .route, .stock { padding-inline: var(--small); }
+  .stock .amount { font-size: var(--counter-size); }
+}
+@media (max-width: 760px) {
+  .world .route span, .village-name { display: none; }
+  .world .route { width: calc(.8 * var(--hud)); }
+  .amount i { width: 1.4em; height: 1.4em; }
+  .scene { top: var(--hud); }
+}
+@media (max-width: 560px) {
+  .world header { height: calc(1.8 * var(--hud)); flex-wrap: wrap; justify-content: center; }
+  .world .route { height: 42%; }
+  .stock { order: 1; flex-basis: 100%; }
+  .scene { top: calc(1.8 * var(--hud)); }
+  .scenic .round:nth-child(3) { transform: translate(100%, calc(2.7 * var(--hud))); }
+}
+@media (max-height: 640px) {
+  .inspection { padding-block: var(--step); }
+  dialog.inspection > :not(:first-child, .round) { margin-top: var(--small); }
+}

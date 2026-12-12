@@ -1,5 +1,6 @@
 /* Arkusz składa ekran tytułowy i okna z motywem pergaminu i złoconego brązu. */
 @import "./tokens.css";
+@import "./world.css";
 * { box-sizing: border-box; }
 :where(html, dialog), dialog::backdrop { cursor: url("./cursors/arrow.svg") 2 2, default; }
 :where(button, summary, label:has(input[type="checkbox"]), input[type="checkbox"]) {
@@ -22,15 +23,6 @@ body {
   user-select: none;
   background: var(--paper) url("./valley.webp") center / cover no-repeat;
 }
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background: url("./camp.webp") center / cover no-repeat;
-  opacity: 0;
-  transition: opacity var(--slow);
-}
-body.camp::before { opacity: 1; }
 main { height: 100dvh; display: grid; align-items: center; }
 section {
   position: relative;
@@ -263,21 +255,6 @@ summary { text-align: center; color: var(--teal); text-decoration: underline; }
   user-select: text;
 }
 .error { color: var(--clay); overflow-wrap: anywhere; }
-.camp section {
-  position: absolute;
-  bottom: 7vh;
-  left: 5vw;
-  padding: var(--large);
-  background: var(--veil);
-  border: 2px solid var(--gold);
-  border-radius: 16px;
-  width: min(46vw, 28em);
-}
-.camp section::before { content: none; }
-.camp h1 { margin-bottom: var(--large); font: var(--body); max-width: 100%; }
-.camp h1 small { font-size: .8em; color: var(--gold); letter-spacing: .18em; text-shadow: none; }
-.camp h1 small::before, .camp h1 small::after { content: none; }
-.camp h1 strong { font-size: 2em; color: var(--ivory); overflow-wrap: anywhere; filter: none; }
 @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
 @keyframes leave { to { opacity: 0; } }
 @media (max-aspect-ratio: 4/3) {
@@ -288,5 +265,4 @@ summary { text-align: center; color: var(--teal); text-decoration: underline; }
 @media (max-width: 680px) {
   section { width: 100%; }
   h1 { font-size: 14vw; }
-  .camp section { width: 90%; bottom: 15vh; }
 }

@@ -2,8 +2,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowLeft, BookOpen, Check, createElement, DoorOpen, Eye, EyeOff, Flag,
-  type IconNode, Info, Maximize, Minimize, Play, Settings, Tent, Volume2, X,
+  Info, Maximize, Minimize, Play, Settings, Tent, Volume2, X,
 } from "lucide";
+import { busy, button, node } from "./controls";
+import { createWorld, type Progress } from "./world";
 import { type Mix, type Theme, play, setMix, setTheme, wake } from "./audio/player";
 import { APP_NAME, words as t } from "./text";
 import { version } from "../package.json";
@@ -14,6 +16,7 @@ import "./theme.css";
 
 type Profile = {
   villages: (string | null)[];
+  progress: Progress[];
   settings: { fullscreen: boolean; reduced: boolean; rtss: boolean; audio: Mix };
 };
 
@@ -21,33 +24,13 @@ const main = document.querySelector("main") as HTMLElement;
 const dialog = document.querySelector("dialog") as HTMLDialogElement;
 const keys = { back: "Escape", fullscreen: "F11" };
 let profile: Profile;
-let village: string | null = null;
+let activeSlot: number | null = null;
+let world: ReturnType<typeof createWorld> | undefined;
 let scenic = false;
 document.title = APP_NAME;
 
-function busy() {
-  return document.body.ariaBusy === "true";
-}
-
-function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = "") {
-  const element = document.createElement(tag);
-  element.className = className;
-  element.textContent = text;
-  return element;
-}
-
-function button(label: string, icon: IconNode, action: () => void, style = "") {
-  const control = node("button", "", style);
-  control.type = "button";
-  control.setAttribute("aria-label", label);
-  control.append(createElement(icon, { "aria-hidden": "true" }));
-  if (style !== "round") control.append(node("span", label));
-  control.onclick = () => { if (!busy()) action(); };
-  return control;
-}
-
 function currentTheme(): Theme {
-  return village ? "village" : "menu";
+  return activeSlot !== null ? "village" : "menu";
 }
 
 function close() {
@@ -66,6 +49,7 @@ function panel(title: string, ...content: HTMLElement[]) {
   heading.id = "heading";
   heading.tabIndex = -1;
   dialog.replaceChildren(heading, ...content, button(t.close, X, close, "round"));
+  dialog.classList.toggle("inspection", !!dialog.querySelector(".portrait"));
   if (!dialog.open) dialog.showModal();
   const first = dialog.querySelector<HTMLElement>("input, button, summary");
   (first?.matches('input[type="checkbox"]') ? heading : first)?.focus();
@@ -96,7 +80,7 @@ async function commit(command: string, data?: Record<string, unknown>, after?: (
     document.body.classList.toggle("reduced", profile.settings.reduced);
     after?.();
     close();
-    if (command === "configure") play("confirm");
+    if (command === "configure" || command === "save_progress") play("confirm");
     render();
   } catch (error) {
     document.body.ariaBusy = "false";
@@ -126,7 +110,7 @@ function nameVillage(slot: number, previous: string | null) {
       return;
     }
     void commit("found", { slot, previous, name: input.value }, () => {
-      village = profile.villages[slot];
+      activeSlot = slot;
       play("found");
     });
   };
@@ -139,7 +123,7 @@ function slots(create: boolean) {
     return button(name ?? t.empty(slot + 1), name ? Tent : Flag, () => {
       if (create) nameVillage(slot, name);
       else {
-        village = name;
+        activeSlot = slot;
         play("load");
         close();
         render();
@@ -251,7 +235,8 @@ function toggleScenery() {
 
 function back() {
   scenic = false;
-  village = null;
+  activeSlot = null;
+  world = undefined;
   render();
 }
 
@@ -262,33 +247,43 @@ function quit() {
 function render() {
   setTheme(currentTheme());
   const full = profile.settings.fullscreen;
+  if (activeSlot !== null) {
+    const slot = activeSlot;
+    const name = profile.villages[slot];
+    if (!name) return;
+    if (!world) {
+      world = createWorld(name, panel, progress => void commit("save_progress", { slot, progress }));
+      main.replaceChildren(world.root);
+    }
+    world.update(profile.progress[slot], scenic, [
+      button(t.options, Settings, options, "round"),
+      button(full ? t.window : t.full, full ? Minimize : Maximize, toggleScreen, "round"),
+      button(scenic ? t.show : t.view, scenic ? Eye : EyeOff, toggleScenery, "round"),
+      button(t.menu, DoorOpen, back, "round"),
+    ]);
+    return;
+  }
   const tools = node("aside");
   if (!scenic) tools.append(
     button(t.credits, Info, credits, "round"),
     button(full ? t.window : t.full, full ? Minimize : Maximize, toggleScreen, "round"),
   );
   tools.append(button(scenic ? t.show : t.view, scenic ? Eye : EyeOff, toggleScenery, "round"));
-  document.body.classList.toggle("camp", !!village);
   main.replaceChildren(tools);
   if (scenic) return;
 
   const section = node("section");
   const title = node("h1");
   const nav = node("nav");
-  if (village) {
-    title.append(node("small", t.sunrise), node("strong", village));
-    nav.append(button(t.menu, ArrowLeft, back, "primary"), button(t.options, Settings, options));
-  } else {
-    const [first, second] = APP_NAME.split(" ");
-    title.append(node("i"), node("strong", first), node("small", second));
-    nav.append(button(t.start, Flag, () => slots(true), "primary"));
-    if (profile.villages.some(Boolean)) nav.append(button(t.load, BookOpen, () => slots(false)));
-    nav.append(button(t.options, Settings, options), button(t.quit, DoorOpen, () => {
-      play("warning");
-      panel(t.exitQuestion, button(t.quit, DoorOpen, quit, "primary"), button(t.cancel, ArrowLeft, close));
-    }));
-    main.append(node("footer", `v${version}`));
-  }
+  const [first, second] = APP_NAME.split(" ");
+  title.append(node("i"), node("strong", first), node("small", second));
+  nav.append(button(t.start, Flag, () => slots(true), "primary"));
+  if (profile.villages.some(Boolean)) nav.append(button(t.load, BookOpen, () => slots(false)));
+  nav.append(button(t.options, Settings, options), button(t.quit, DoorOpen, () => {
+    play("warning");
+    panel(t.exitQuestion, button(t.quit, DoorOpen, quit, "primary"), button(t.cancel, ArrowLeft, close));
+  }));
+  main.append(node("footer", `v${version}`));
   section.append(title, nav);
   main.append(section);
 }
@@ -309,7 +304,7 @@ document.onkeydown = event => {
   if (event.key === keys.back) {
     event.preventDefault();
     if (scenic) toggleScenery();
-    else if (village) back();
+    else if (activeSlot !== null) back();
     else options();
   }
 };

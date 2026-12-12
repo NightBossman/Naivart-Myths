@@ -39,6 +39,16 @@
   --hit: clamp(44px, 5.6vh, 64px);
   --speed: 180ms;
   --slow: 420ms;
+  --hud: clamp(50px, min(5.2vw, 8vh), 98px);
+  --medal: clamp(28px, calc(2.45 * var(--unit)), 60px);
+  --walnut: #301911;
+  --timber: linear-gradient(#6f3a20, #432317 32%, #311911 88%, #572e1a);
+  --rim: linear-gradient(#fff4af, #df9537 46%, #9a501b 52%, #ffcf65);
+  --banner: linear-gradient(90deg, #681816, #ac291c 45%, #761811);
+  --emboss: inset 0 0 0 1px var(--ivory), inset 0 0 0 3px var(--copper),
+    0 2px 0 var(--ink), 0 4px 7px var(--veil);
+  --gold-type: 800 clamp(16px, calc(1.16 * var(--unit)), 32px)/1 var(--display);
+  --counter-size: 15px;
 }
 .reduced { --speed: 1ms; --slow: 1ms; }
 @media (prefers-reduced-motion: reduce) {
