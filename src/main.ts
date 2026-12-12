@@ -48,11 +48,10 @@ function currentTheme(): Theme {
   return village ? "village" : "menu";
 }
 
-function close(cancel = true) {
+function close() {
   if (busy || !profile || !dialog.open || dialog.classList.contains("leaving")) return;
   setMix(profile.settings.audio);
   setTheme(currentTheme());
-  if (cancel) play("close");
   dialog.classList.add("leaving");
   Promise.allSettled(dialog.getAnimations().map(a => a.finished)).then(() => {
     dialog.close();
@@ -92,7 +91,7 @@ async function commit(command: string, data?: Record<string, unknown>, after?: (
     document.body.classList.toggle("reduced", profile.settings.reduced);
     busy = false;
     after?.();
-    close(false);
+    close();
     if (command === "configure") play("confirm");
     render();
   } catch (error) {
@@ -103,7 +102,7 @@ async function commit(command: string, data?: Record<string, unknown>, after?: (
 }
 
 function nameVillage(slot: number, previous: string | null) {
-  play(previous ? "warning" : "open");
+  if (previous) play("warning");
   const form = node("form");
   const input = node("input");
   input.maxLength = 24;
@@ -115,7 +114,7 @@ function nameVillage(slot: number, previous: string | null) {
   if (previous) form.append(node("p", t.replace(previous), "error"));
   const submit = button(t.found, Flag, () => {}, "primary");
   submit.type = "submit";
-  form.append(submit, button(t.back, ArrowLeft, () => slots(true, true)));
+  form.append(submit, button(t.back, ArrowLeft, () => slots(true)));
   input.oninvalid = () => play("error");
   form.onsubmit = event => {
     event.preventDefault();
@@ -127,8 +126,7 @@ function nameVillage(slot: number, previous: string | null) {
   panel(t.start, form);
 }
 
-function slots(create: boolean, returning = false) {
-  play(returning ? "close" : "open");
+function slots(create: boolean) {
   const entries = profile.villages.flatMap((name, slot) => {
     if (!name && !create) return [];
     return button(name ?? t.empty(slot + 1), name ? Tent : Flag, () => {
@@ -136,7 +134,7 @@ function slots(create: boolean, returning = false) {
       else {
         village = name;
         play("load");
-        close(false);
+        close();
         render();
       }
     });
@@ -145,14 +143,12 @@ function slots(create: boolean, returning = false) {
 }
 
 function options() {
-  play("open");
   const audio = { ...profile.settings.audio };
   function toggle(text: string, checked: boolean) {
     const row = node("label", text);
     const input = node("input");
     input.type = "checkbox";
     input.checked = checked;
-    input.onchange = () => play(input.checked ? "on" : "off");
     row.append(input);
     return { row, input };
   }
@@ -181,7 +177,7 @@ function options() {
       display();
       setMix(audio);
     };
-    if (key !== "music") input.onchange = () => play("confirm");
+    if (key === "effects") input.onchange = () => play("on");
     row.append(input, value);
     return row;
   }
@@ -214,9 +210,7 @@ function options() {
 }
 
 function credits() {
-  play("open");
   const details = node("details");
-  details.ontoggle = () => play(details.open ? "open" : "close");
   details.append(node("summary", t.licenses), node("pre", [lucide, alegreya, cinzel].join("\n\n")));
   panel(t.credits, node("p", t.design), node("p", t.artwork), details);
 }
@@ -228,12 +222,10 @@ function toggleScreen() {
 
 function toggleScenery() {
   scenic = !scenic;
-  play(scenic ? "hide" : "show");
   render();
 }
 
 function back() {
-  play("back");
   scenic = false;
   village = null;
   render();

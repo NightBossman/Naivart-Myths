@@ -11,8 +11,7 @@ export type Mix = typeof defaults;
 
 // Każdy sygnał zajmuje sekundę razem z wybrzmieniem, patrz HAK-012.
 const offsets = {
-  open: 0, close: 1, on: 2, off: 3, confirm: 4, error: 5,
-  warning: 6, found: 7, load: 8, back: 9, show: 10, hide: 11,
+  on: 2, confirm: 4, error: 5, warning: 6, found: 7, load: 8,
 };
 export type Signal = keyof typeof offsets;
 
