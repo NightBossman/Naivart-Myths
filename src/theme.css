@@ -1,0 +1,214 @@
+/* Arkusz składa ekran tytułowy i okna z motywem pergaminu i złoconego brązu. */
+@import "./tokens.css";
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: var(--body);
+  color: var(--ink);
+  overflow: hidden;
+  user-select: none;
+  background: var(--paper) url("./valley.webp") center / cover no-repeat;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: url("./camp.webp") center / cover no-repeat;
+  opacity: 0;
+  transition: opacity var(--slow);
+}
+body.camp::before { opacity: 1; }
+main { height: 100dvh; display: grid; align-items: center; }
+section {
+  position: relative;
+  width: 48%;
+  display: grid;
+  justify-items: center;
+  padding-bottom: 5vh;
+  isolation: isolate;
+  animation: appear var(--slow) ease-out;
+}
+section::before {
+  content: "";
+  position: absolute;
+  inset: -18% -16%;
+  background: var(--mist);
+  z-index: -1;
+}
+h1, h2, p { margin: 0; text-align: center; }
+h1 {
+  display: grid;
+  justify-items: center;
+  font: 800 calc(7.7 * var(--unit))/1 var(--display);
+  margin-bottom: 6vh;
+  text-shadow: 0 2px var(--ivory);
+}
+h1 i {
+  width: 2em;
+  height: .66em;
+  background: url("./sun.svg") center top / auto 94% no-repeat,
+              url("./crest.svg") center / contain no-repeat;
+  filter: drop-shadow(0 1px var(--ivory));
+}
+h1 strong {
+  font-weight: inherit;
+  letter-spacing: -.012em;
+  padding-inline: .05em;
+  color: transparent;
+  background: var(--title);
+  background-clip: text;
+  text-shadow: none;
+  filter: drop-shadow(0 2px var(--ivory)) drop-shadow(0 2px 1px var(--shade));
+}
+h1 small {
+  font-size: .36em;
+  text-transform: uppercase;
+  letter-spacing: .34em;
+  display: flex;
+  align-items: center;
+  color: var(--clay);
+}
+h1 small::before, h1 small::after {
+  content: "";
+  width: 2.6em;
+  height: .22em;
+  background: var(--copper);
+  clip-path: polygon(0 50%, 85% 32%, 93% 0, 100% 50%, 93% 100%, 85% 68%);
+  margin-right: .55em;
+}
+h1 small::after { transform: rotate(180deg); margin: 0 0 0 .21em; }
+nav, form { display: grid; gap: var(--step); }
+nav { width: clamp(260px, calc(23 * var(--unit)), 520px); }
+button, input, dialog { color: inherit; font: inherit; }
+button {
+  background: var(--button);
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 0 0 2px var(--light), inset 0 0 0 3px var(--copper),
+              0 2px var(--copper), 0 5px 9px var(--shade);
+  border-radius: 12px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--small) var(--large);
+  min-height: var(--hit);
+  cursor: pointer;
+  transition: transform var(--speed), filter var(--speed);
+  text-shadow: 0 1px var(--ivory);
+}
+button:where(:not(.round)) { width: 100%; }
+button svg { width: 1.15em; height: 1.15em; stroke-width: 1.8; }
+button:where(:not(.round)) svg { position: absolute; left: 8%; }
+button span { max-width: 75%; overflow-wrap: anywhere; }
+nav button {
+  min-height: clamp(52px, 7.3vh, 100px);
+  font-size: 1.22em;
+  border-radius: 14px;
+}
+nav button::after {
+  content: "";
+  width: .25em;
+  height: .25em;
+  position: absolute;
+  right: 9%;
+  transform: rotate(45deg);
+  background: var(--copper);
+  box-shadow: 0 0 0 1px var(--light), 0 0 0 2px var(--copper);
+}
+.primary {
+  color: var(--ivory);
+  text-shadow: 0 2px var(--veil);
+  background: var(--action);
+  box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 4px var(--ink),
+    inset 0 0 0 5px var(--gold), 0 2px var(--copper), 0 6px 12px var(--shade);
+}
+.primary svg { color: var(--gold); }
+button.primary::after { background: var(--gold); }
+button:hover { filter: brightness(1.09); transform: translateY(-2px); }
+button:active { transform: translateY(2px); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+aside, footer { position: fixed; bottom: var(--step); z-index: 1; }
+aside { right: var(--step); display: flex; gap: var(--small); }
+.round { padding: 0; width: var(--hit); height: var(--hit); border-radius: 50%; }
+footer {
+  left: var(--step);
+  background: var(--veil);
+  color: var(--ivory);
+  padding: .18em .7em;
+  border-radius: 1em;
+  font-size: .8em;
+}
+dialog {
+  width: min(92vw, 21em);
+  padding: var(--large);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 3px var(--gold), inset 0 0 0 5px var(--copper), 0 12px 48px var(--veil);
+}
+dialog[open] { animation: appear var(--speed); }
+dialog::backdrop { background: var(--veil); animation: appear var(--speed); }
+dialog.leaving, dialog.leaving::backdrop { animation: leave var(--speed) forwards; pointer-events: none; }
+dialog .round { position: absolute; top: var(--step); right: var(--step); font-size: .82em; }
+dialog > :not(:first-child, .round) { margin-top: var(--step); }
+h2 { color: var(--clay); padding-inline: var(--large); font-size: 1.45em; }
+label { display: flex; align-items: center; justify-content: space-between; gap: var(--small); }
+form label { display: grid; justify-content: stretch; }
+input {
+  width: 100%;
+  border: 2px solid var(--copper);
+  border-radius: 8px;
+  padding: var(--small);
+  background: var(--ivory);
+}
+input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 1.45em;
+  height: 1.45em;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: inset 0 2px 3px var(--shade);
+}
+input[type="checkbox"]:checked { background: var(--action); }
+input[type="checkbox"]::after {
+  content: "";
+  width: .32em;
+  height: .7em;
+  border: solid var(--ivory);
+  border-width: 0 .14em .14em 0;
+  transform: translateY(-10%) rotate(45deg) scale(0);
+  transition: transform var(--speed);
+}
+input[type="checkbox"]:checked::after { transform: translateY(-10%) rotate(45deg); }
+summary { text-align: center; cursor: pointer; text-decoration: underline; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .65em; user-select: text; }
+.error { color: var(--clay); overflow-wrap: anywhere; }
+.camp section {
+  position: absolute;
+  bottom: 7vh;
+  left: 5vw;
+  padding: var(--large);
+  background: var(--veil);
+  border: 2px solid var(--gold);
+  border-radius: 16px;
+  width: min(46vw, 28em);
+}
+.camp section::before { content: none; }
+.camp h1 { margin-bottom: var(--large); font: var(--body); max-width: 100%; }
+.camp h1 small { font-size: .8em; color: var(--gold); letter-spacing: .18em; text-shadow: none; }
+.camp h1 small::before, .camp h1 small::after { content: none; }
+.camp h1 strong { font-size: 2em; color: var(--ivory); overflow-wrap: anywhere; filter: none; }
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes leave { to { opacity: 0; } }
+@media (max-aspect-ratio: 4/3) {
+  section { width: 55%; }
+  h1 { font-size: 9vw; }
+  body { background-position: 45% center; }
+}
+@media (max-width: 680px) {
+  section { width: 100%; }
+  h1 { font-size: 14vw; }
+  .camp section { width: 90%; bottom: 15vh; }
+}

@@ -1,0 +1,31 @@
+# Zadanie sprawdza grę i buduje pojedynczy program dla Windows.
+name: Windows
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Przygotowanie narzędzi
+        run: |
+          npm ci
+          rustup component add clippy rustfmt
+      - name: Kontrola interfejsu
+        run: npm run check
+      - name: Budowa programu
+        run: npm run portable
+      - name: Kontrola formatowania
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - name: Kontrola kodu Rust
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --release --locked --all-targets -- -D warnings
+      - name: Testy zapisów
+        run: npm test

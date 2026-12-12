@@ -1,0 +1,45 @@
+/* Ten plik ustala paletę, typografię, odstępy i rytm ruchu. */
+@font-face {
+  font-family: Cinzel;
+  font-weight: 800;
+  src: url("@fontsource/cinzel/files/cinzel-latin-800-normal.woff2");
+}
+@font-face {
+  font-family: Alegreya;
+  font-weight: 600;
+  src: url("@fontsource/alegreya/files/alegreya-latin-600-normal.woff2");
+}
+@font-face {
+  font-family: Alegreya;
+  font-weight: 600;
+  src: url("@fontsource/alegreya/files/alegreya-latin-ext-600-normal.woff2");
+  unicode-range: U+0100-024F,U+1E00-1EFF;
+}
+:root {
+  --ink: #512812;
+  --clay: #953d22;
+  --copper: #af6829;
+  --gold: #f2bf61;
+  --paper: #ffedc8;
+  --ivory: #fff9dd;
+  --light: #fff6cfaa;
+  --shade: #55220d57;
+  --veil: #351d16a1;
+  --button: linear-gradient(#fff6d8, #ffe2aa 65%, #efbd72);
+  --action: linear-gradient(#287568, #14584f 65%, #0c4038);
+  --title: linear-gradient(#ae5329 8%, #842e18 56%, #632615 85%);
+  --mist: radial-gradient(ellipse closest-side, #fff4d9e0, #ffecd500);
+  --body: 600 clamp(18px, 2.45vh, 30px)/1.2 Alegreya, Georgia, serif;
+  --display: Cinzel, Georgia, serif;
+  --unit: min(1vw, 1.8vh);
+  --step: clamp(12px, 1.8vh, 24px);
+  --small: calc(var(--step) / 2);
+  --large: calc(var(--step) * 2);
+  --hit: clamp(44px, 5.6vh, 64px);
+  --speed: 180ms;
+  --slow: 420ms;
+}
+.reduced { --speed: 1ms; --slow: 1ms; }
+@media (prefers-reduced-motion: reduce) {
+  :root { --speed: 1ms; --slow: 1ms; }
+}
