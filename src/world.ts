@@ -8,7 +8,7 @@ import military from "./military.webp";
 
 import { gameTime } from "./clock";
 import {
-  costs, develop, effect, expansion, funding, type Good, goods, harvest, isField, limits,
+  constructionSeconds, costs, develop, effect, expansion, funding, type Good, goods, harvest, isField, limits,
   advance, maximum, newSettlement, output, type Progress, rank, rates, reportAfter, resume, sites, storage, type Village,
   isMilitary, requirements, trainingQueue,
 } from "./development";
@@ -58,10 +58,28 @@ function amount(good: Good, value: number, total = false) {
   return item;
 }
 
+function projectName(index: number, level: number) {
+  return t.constructionTarget(t.places[sites[index]], level);
+}
+
+function progressBar() {
+  const track = node("div", "", "work-track");
+  const fill = node("div");
+  track.append(fill);
+  const update = (village: Village) => {
+    const job = village.construction;
+    if (!job) return;
+    const total = constructionSeconds(sites[job.index], village.levels[job.index]);
+    fill.style.transform = `scaleX(${1 - job.remaining / total})`;
+  };
+  return { track, update };
+}
+
 function inspect(index: number, village: Village, capital: boolean, panel: Panel,
   act: (action: "upgrade" | "gather") => void, visit: (index: number) => void, manage: () => void) {
   const place = sites[index];
   const level = village.levels[index];
+  const job = village.construction;
   const limit = maximum(place, capital);
   const maxed = level >= limit;
   const field = isField(place);
@@ -85,7 +103,7 @@ function inspect(index: number, village: Village, capital: boolean, panel: Panel
   const summary = node("div", "", "summary");
   const details = node("div");
   const line = trainingQueue(place, level || 1);
-  const status = level ? `${t.level(level)} / ${limit}` : t.planned;
+  const status = level ? `${t.level(level)} / ${limit}` : job?.index === index ? t.construction : t.planned;
   details.append(node("p", `${capital ? t.capital : t.settlement} · ${status}`, "rank"));
   if (line) details.append(node("p", t.training[line.unitType]));
   else if (!isMilitary(place) || place === "academy" || place === "rallyPoint") {
@@ -133,13 +151,35 @@ function inspect(index: number, village: Village, capital: boolean, panel: Panel
     content.push(button(t.settlements, Tent, manage));
   } else if (maxed) {
     content.push(node("p", t.maximum, "rank"));
+  } else if (job?.index === index) {
+    const meter = progressBar();
+    const countdown = node("strong");
+    content.push(node("p", `${t.construction} · ${t.level(level + 1)}`, "cost-title"),
+      meter.track, countdown, node("p", t.offlineConstruction, "space"));
+    refresh.push(() => {
+      meter.update(village);
+      countdown.textContent = t.remaining(t.duration(job.remaining));
+    });
   } else {
     const price = costs(village, place, level + 1);
     const row = node("div", "", "costs");
     const items = goods.map((good, i) => amount(good, price[i]));
     row.append(...items);
     const upgrade = button(level ? t.upgrade : t.build, Hammer, () => act("upgrade"), "primary");
-    content.push(node("p", `${level ? t.cost : t.buildingCost} · ${t.level(level + 1)}`, "cost-title"), row, upgrade);
+    const duration = node("p", t.constructionTime(t.interval(constructionSeconds(place, level))), "work-time");
+    duration.prepend(createElement(Clock, { "aria-hidden": "true" }));
+    content.push(node("p", `${level ? t.cost : t.buildingCost} · ${t.level(level + 1)}`, "cost-title"), row, duration, upgrade);
+    if (job) {
+      const crew = button("", Hammer, () => visit(job.index), "crew");
+      const caption = node("span");
+      crew.replaceChildren(...crew.querySelectorAll("svg"), caption);
+      content.push(crew);
+      refresh.push(() => {
+        const label = t.crew(t.places[sites[job.index]], t.duration(job.remaining));
+        caption.textContent = label;
+        crew.ariaLabel = label;
+      });
+    }
     const { required } = funding(village, price);
     const hint = required && rank(village, required) >= maximum(required, capital)
       ? button(t.lowerCost, Landmark, () => visit(sites.indexOf("hall")))
@@ -152,8 +192,8 @@ function inspect(index: number, village: Village, capital: boolean, panel: Panel
         item.classList.toggle("error", village.stock[i] < price[i]);
       });
       const { wait } = funding(village, price);
-      upgrade.disabled = blocked || wait > 0;
-      hint.hidden = !wait || blocked;
+      upgrade.disabled = !!job || blocked || wait > 0;
+      hint.hidden = !wait || blocked || !!job;
       if (!required && wait) hint.textContent = t.available(t.duration(wait));
     });
   }
@@ -161,8 +201,12 @@ function inspect(index: number, village: Village, capital: boolean, panel: Panel
   const update = () => { for (const fn of refresh) fn(); };
   update();
   panel(t.places[place], ...content);
-  return () => {
+  return (completed: boolean) => {
     if (!summary.closest("dialog[open]")) return false;
+    if (completed && job && !village.construction) {
+      visit(index);
+      return true;
+    }
     update();
     return true;
   };
@@ -203,11 +247,11 @@ function scene(url: string) {
 export type Report = ReturnType<typeof resume>;
 
 export function reportContent(result: Report, names: string[]) {
-  const time = node("p", t.absence(t.absenceTime(result.elapsed)), "absence");
+  const time = node("p", t.absence(t.interval(result.elapsed)), "absence");
   time.prepend(createElement(Clock, { "aria-hidden": "true" }));
   const content: HTMLElement[] = [time];
   if (result.credited < result.elapsed) {
-    content.push(node("p", t.credited(t.absenceTime(result.credited))));
+    content.push(node("p", t.credited(t.interval(result.credited))));
     if (result.rollback) content.push(node("p", t.rollback, "limits"));
     if (result.limited) content.push(node("p", t.offlineLimit, "limits"));
   }
@@ -216,11 +260,12 @@ export function reportContent(result: Report, names: string[]) {
   totals.ariaLabel = t.deliveries;
   totals.append(...goods.map((good, i) => amount(good, result.total[i], true)));
   content.push(totals);
-  result.deliveries.forEach(({ received, full }, i) => {
+  result.deliveries.forEach(({ received, full, completed }, i) => {
     const row = node("div", "", "delivery");
     const title = node("strong", names[i]);
     title.prepend(createElement(i ? Tent : Crown, { "aria-label": i ? t.settlement : t.capital }));
     row.append(title);
+    if (completed) row.append(node("p", t.completed(projectName(completed.index, completed.level)), "finished"));
     if (names.length > 1) {
       const amounts = node("div", "", "breakdown");
       amounts.append(...goods.map((good, j) => amount(good, received[j])));
@@ -236,7 +281,7 @@ export function reportContent(result: Report, names: string[]) {
 }
 
 export function createWorld(name: string, panel: Panel, close: () => void, save: (next: Progress) => void,
-  checkpoint: () => void, report: (result: Report) => void) {
+  checkpoint: () => void, report: (result: Report) => void, initial?: Report) {
   const root = node("div", "", "world");
   const village = scene(settlement);
   const countryside = scene(fields);
@@ -248,6 +293,17 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
   title.replaceChildren(caption, role, ...title.querySelectorAll("svg"));
   const tools = node("div", "", "tools");
   const stock = node("div", "", "stock");
+  const work = button("", Hammer, () => {
+    const index = active.construction?.index ?? finished[selected]?.index;
+    if (index === undefined) return;
+    const place = sites[index];
+    switchTo(isField(place) ? countryside : isMilitary(place) ? district : village);
+    visit(index);
+  }, "work");
+  const project = node("strong");
+  const countdown = node("small");
+  const meter = progressBar();
+  work.replaceChildren(...work.querySelectorAll("svg"), project, countdown, meter.track);
 
   const routes = new Map([
     [village, button(t.themes.village, Landmark, () => switchTo(village), "route")],
@@ -255,7 +311,7 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
     [district, button(t.military, Shield, () => switchTo(district), "route")],
   ]);
   bar.append(title, ...routes.values(), stock, tools);
-  root.append(...routes.keys(), bar);
+  root.append(...routes.keys(), bar, work);
 
   let progress: Progress;
   let paused = false;
@@ -263,7 +319,8 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
   let current: HTMLElement = village;
   let selected = 0;
   let active: Village;
-  let refresh: (() => boolean) | undefined;
+  const finished = initial?.deliveries.map(row => row.completed) ?? [];
+  let refresh: ((completed: boolean) => boolean) | undefined;
   const markers = sites.map((place, index) => {
     const site = marker(areas[index], t.places[place], () => visit(index));
     (isField(place) ? countryside : isMilitary(place) ? district : village).append(site.target);
@@ -292,6 +349,10 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
 
   function visit(index: number) {
     tick();
+    if (finished[selected]?.index === index) {
+      finished[selected] = undefined;
+      paintWork();
+    }
     refresh = inspect(index, active, selected === 0, panel, action => {
       tick();
       const next = structuredClone(progress);
@@ -300,6 +361,7 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
   }
 
   function manage() {
+    const crews: (() => void)[] = [];
     const entries: HTMLElement[] = [name, ...progress.settlements.map(s => s.name)].map((label, i) => {
       const entry = button(label, i ? Tent : Crown, () => {
         select(i);
@@ -308,6 +370,13 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
       const { building, field, wall } = i ? limits.settlement : limits.capital;
       const line = node("div");
       line.append(entry, node("p", t.limits(building, field, wall, maximum("barracks", !i)), "limits"));
+      const job = (progress.settlements[i - 1] ?? progress).construction;
+      const done = finished[i];
+      if (job) {
+        const status = node("p", "", "limits");
+        line.append(status);
+        crews.push(() => { status.textContent = t.crew(t.places[sites[job.index]], t.duration(job.remaining)); });
+      } else if (done) line.append(node("p", t.completed(projectName(done.index, done.level)), "finished"));
       return line;
     });
     const requirement = expansion[progress.settlements.length];
@@ -317,6 +386,13 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
       entries.push(node("p", t.expansion(requirement)));
     }
     panel(t.settlements, ...entries);
+    for (const update of crews) update();
+    refresh = completed => {
+      if (!entries[0].closest("dialog[open]")) return false;
+      if (completed) manage();
+      else for (const update of crews) update();
+      return true;
+    };
   }
 
   function found() {
@@ -356,18 +432,47 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
     });
   }
 
+  function paintWork() {
+    const job = active.construction;
+    if (job) finished[selected] = undefined;
+    const done = finished[selected];
+    work.inert = (!job && !done) || root.classList.contains("scenic");
+    work.classList.toggle("visible", !work.inert);
+    if (job) {
+      project.textContent = projectName(job.index, active.levels[job.index] + 1);
+      countdown.textContent = t.duration(job.remaining);
+      work.ariaLabel = t.crew(project.textContent, countdown.textContent);
+      meter.update(active);
+    } else if (done) {
+      project.textContent = projectName(done.index, done.level);
+      countdown.textContent = t.done;
+      work.ariaLabel = t.completed(project.textContent);
+    }
+    work.classList.toggle("done", !!done);
+  }
+
   function tick(returned = false) {
     if (paused) return;
     const now = gameTime();
+    let completed: ReturnType<typeof advance>;
     if (returned || now - progress.updated >= reportAfter) {
       const result = resume(progress, now, true);
+      completed = result.deliveries.map(row => row.completed);
       checkpoint();
       if (result.elapsed >= reportAfter) report(result);
     } else {
-      advance(progress, now);
+      completed = advance(progress, now);
+      if (completed.some(Boolean)) checkpoint();
     }
+    completed.forEach((job, i) => { if (job) finished[i] = job; });
+    const local = completed[selected];
+    if (local) {
+      paintSites();
+      highlight(markers[local.index].medal);
+    }
+    paintWork();
     paintStock();
-    if (refresh && !refresh()) refresh = undefined;
+    if (refresh && !refresh(completed.some(Boolean))) refresh = undefined;
   }
 
   function setAway(away: boolean) {
@@ -388,24 +493,29 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
   }
 
   function select(index: number) {
-    const previous = active;
-    const same = previous && selected === index;
+    const same = active && selected === index;
     selected = index;
     active = progress.settlements[index - 1] ?? progress;
     caption.textContent = progress.settlements[index - 1]?.name ?? name;
     role.textContent = index ? t.settlement : t.capital;
     title.ariaLabel = `${t.settlements} · ${role.textContent} · ${caption.textContent}`;
     paintStock(same);
+    paintWork();
+    paintSites();
+  }
+
+  function paintSites() {
     markers.forEach(({ target, medal }, i) => {
       const level = active.levels[i];
-      const limit = maximum(sites[i], !index);
+      const limit = maximum(sites[i], !selected);
       const locked = !limit || requirements(active, sites[i]).some(r => !r.met);
-      const status = !limit ? t.outsideCapital : locked ? t.blocked : level ? t.level(level) : t.build;
+      const building = active.construction?.index === i;
+      const status = building ? t.construction : !limit ? t.outsideCapital : locked ? t.blocked : level ? t.level(level) : t.build;
       target.ariaLabel = `${t.places[sites[i]]} · ${status}`;
-      if (level) medal.textContent = t.count(level);
+      if (building) medal.replaceChildren(createElement(Clock, { "aria-hidden": "true" }));
+      else if (level) medal.textContent = t.count(level);
       else medal.replaceChildren(createElement(locked ? LockKeyhole : Hammer, { "aria-hidden": "true" }));
-      target.classList.toggle("available", !level && !locked);
-      if (same && previous.levels[i] !== level) highlight(medal);
+      target.classList.toggle("available", building || (!level && !locked));
       target.classList.toggle("advanced", level > 1);
       target.classList.toggle("complete", !!limit && level === limit);
     });

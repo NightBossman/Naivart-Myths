@@ -25,12 +25,20 @@ const training = {
 export const goods = rules.goods as Good[];
 export const sites = rules.sites as Place[];
 export const { expansion, limits } = rules;
+const offsets: Partial<Record<Place, number>> = rules.constructionOffset;
+
+// Indeks na wspólnej skali czasu zależy od obecnego poziomu i rodzaju miejsca.
+export function constructionSeconds(place: Place, level: number) {
+  return rules.constructionSeconds[level + (offsets[place] ?? 0)];
+}
+
 export type Village = {
   levels: number[];
   stock: number[];
   updated: number;
   remainder: number[];
   ready: number[];
+  construction: { index: number; remaining: number } | null;
 };
 export type Progress = Village & { latest: number; settlements: (Village & { name: string })[] };
 
@@ -78,10 +86,10 @@ export const reportAfter = 5 * 60;
 const offlineLimit = 24 * hour;
 export const { harvestInterval } = rules;
 
-export function newSettlement(name: string, now: number) {
+export function newSettlement(name: string, now: number): Village & { name: string } {
   return {
     name, updated: now, levels: sites.map(place => isMilitary(place) ? 0 : 1), stock: [...rules.stock],
-    remainder: goods.map(() => 0), ready: fields.map(() => 0),
+    remainder: goods.map(() => 0), ready: fields.map(() => 0), construction: null,
   };
 }
 
@@ -132,24 +140,37 @@ export function rates(village: Village) {
 }
 
 // Zachowujemy ułamki między zakupami. Nadwyżka ze starego zapisu zostaje do wydania.
+function deliver(village: Village, elapsed: number) {
+  if (!elapsed) return;
+  rates(village).forEach((rate, i) => {
+    const room = storage(village, goods[i]) - village.stock[i];
+    const units = elapsed * rate + village.remainder[i];
+    village.stock[i] += Math.max(0, Math.min(room, Math.floor(units / hour)));
+    village.remainder[i] = units >= room * hour ? 0 : units % hour;
+  });
+}
+
+// Do chwili ukończenia prac obowiązują stare stawki i pojemności, również po wczytaniu.
 export function produce(village: Village, now: number) {
   if (now <= village.updated) return;
-  if (village.updated) {
-    const elapsed = Math.min(now - village.updated, 365 * 24 * hour);
-    rates(village).forEach((rate, i) => {
-      const room = storage(village, goods[i]) - village.stock[i];
-      const units = elapsed * rate + village.remainder[i];
-      village.stock[i] += Math.max(0, Math.min(room, Math.floor(units / hour)));
-      village.remainder[i] = units >= room * hour ? 0 : units % hour;
-    });
-  }
+  const job = village.construction;
+  const elapsed = village.updated || job ? Math.min(now - village.updated, 365 * 24 * hour) : 0;
   village.updated = now;
+  if (job && elapsed >= job.remaining) {
+    deliver(village, job.remaining);
+    const level = ++village.levels[job.index];
+    village.construction = null;
+    deliver(village, elapsed - job.remaining);
+    return { index: job.index, level };
+  }
+  if (job) job.remaining -= elapsed;
+  deliver(village, elapsed);
 }
 
 export function advance(progress: Progress, now: number) {
-  produce(progress, now);
-  for (const settlement of progress.settlements) produce(settlement, now);
+  const completed = [progress, ...progress.settlements].map(village => produce(village, now));
   progress.latest = Math.max(progress.latest, now);
+  return completed;
 }
 
 // Starsze zapisy rozliczały tylko oglądaną osadę. Wyrównujemy je przed liczeniem zysków.
@@ -168,11 +189,11 @@ export function resume(progress: Progress, now: number, sameSession = false) {
     village.ready = village.ready.map(time => time > last ? start + time - last : 0);
     village.updated = start;
     const before = [...village.stock];
-    produce(village, now);
+    const completed = produce(village, now);
     const received = village.stock.map((value, i) => value - before[i]);
     received.forEach((value, i) => { total[i] += value; });
     const full = goods.filter((good, i) => village.stock[i] >= storage(village, good));
-    return { received, full };
+    return { received, full, completed };
   });
   progress.latest = Math.max(latest, now);
   return { elapsed, credited, total, deliveries, rollback: eligible < elapsed, limited: eligible > offlineLimit };
@@ -224,11 +245,11 @@ export function develop(village: Village, capital: boolean, index: number, actio
     village.stock[goods.indexOf(place)] += crop.amount;
     village.ready[index - firstField] = village.updated + harvestInterval;
   } else {
-    if (level >= maximum(place, capital) || requirements(village, place).some(r => !r.met)) return false;
+    if (village.construction || level >= maximum(place, capital) || requirements(village, place).some(r => !r.met)) return false;
     const price = costs(village, place, level + 1);
     if (price.some((value, i) => village.stock[i] < value)) return false;
     village.stock = village.stock.map((value, i) => value - price[i]);
-    village.levels[index]++;
+    village.construction = { index, remaining: constructionSeconds(place, level) };
   }
   return true;
 }

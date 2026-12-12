@@ -65,6 +65,10 @@ struct Rules {
     outside_capital: Vec<String>,
     limits: Roles,
     expansion: Vec<u8>,
+    #[serde(rename = "constructionSeconds")]
+    construction_seconds: Vec<u64>,
+    #[serde(rename = "constructionOffset")]
+    construction_offset: HashMap<String, isize>,
     #[serde(rename = "harvestInterval")]
     harvest_interval: u64,
 }
@@ -87,6 +91,12 @@ fn levels<'de, D: serde::Deserializer<'de>>(data: D) -> Result<[u8; SITE_COUNT],
         .map_err(|_| serde::de::Error::custom("Błędna liczba miejsc"))
 }
 
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
+struct Construction {
+    index: usize,
+    remaining: u64,
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 struct Village {
     stock: [u32; 4],
@@ -98,6 +108,8 @@ struct Village {
     remainder: [u16; 4],
     #[serde(default)]
     ready: [u64; 8],
+    #[serde(default)]
+    construction: Option<Construction>,
 }
 
 impl Default for Village {
@@ -111,12 +123,36 @@ impl Default for Village {
             updated: 0,
             remainder: [0; 4],
             ready: [0; 8],
+            construction: None,
         }
     }
 }
 
 impl Village {
     fn valid(&self, capital: bool) -> bool {
+        if !self.valid_state(capital) {
+            return false;
+        }
+        let Some(job) = self.construction else {
+            return true;
+        };
+        let Some(place) = RULES.sites.get(job.index) else {
+            return false;
+        };
+        let offset = *RULES.construction_offset.get(place).unwrap_or(&0);
+        let level = usize::from(self.levels[job.index]);
+        let duration = level
+            .checked_add_signed(offset)
+            .and_then(|i| RULES.construction_seconds.get(i));
+        if !duration.is_some_and(|&seconds| (1..=seconds).contains(&job.remaining)) {
+            return false;
+        }
+        let mut finished = self.clone();
+        finished.levels[job.index] += 1;
+        finished.valid_state(capital)
+    }
+
+    fn valid_state(&self, capital: bool) -> bool {
         let limits = if capital {
             &RULES.limits.capital
         } else {
@@ -418,6 +454,45 @@ mod tests {
     }
 
     #[test]
+    fn construction_survives_reopening_and_respects_local_limits() {
+        let file = path("construction");
+        let mut store = Store::open(file.clone()).unwrap();
+        store.found(0, "Gród", None, 100).unwrap();
+        let mut progress = store.profile.progress[0].clone();
+        progress.capital.levels[1] = 5;
+        progress.capital.construction = Some(Construction {
+            index: 0,
+            remaining: 15,
+        });
+        let village = Village {
+            updated: 100,
+            construction: Some(Construction {
+                index: 8,
+                remaining: 7,
+            }),
+            ..Village::default()
+        };
+        progress.settlements.push(Settlement {
+            name: "Las".into(),
+            village,
+        });
+        store.save_progress(0, progress.clone()).unwrap();
+        for (index, remaining) in [(0, 0), (0, 16), (8, 11), (17, 1), (SITE_COUNT, 1)] {
+            let mut invalid = progress.clone();
+            invalid.capital.construction = Some(Construction { index, remaining });
+            assert_eq!(store.save_progress(0, invalid), Err(Failure::Write));
+        }
+        let mut invalid = progress.clone();
+        invalid.settlements[0].village.levels[8] = RULES.limits.settlement.field;
+        assert_eq!(store.save_progress(0, invalid), Err(Failure::Write));
+        assert_eq!(
+            Store::open(file.clone()).unwrap().profile.progress[0],
+            progress
+        );
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
     fn military_levels_require_local_buildings_and_survive_reopening() {
         let file = path("military");
         let old = serde_json::json!({
@@ -429,6 +504,8 @@ mod tests {
         data["settlements"][0]["name"] = "Gaj".into();
         let mut progress: Progress = serde_json::from_value(data).unwrap();
         assert!(progress.valid());
+        assert_eq!(progress.capital.construction, None);
+        assert_eq!(progress.settlements[0].village.construction, None);
         assert_eq!(progress.capital.levels[15], 6);
         assert_eq!(
             progress.capital.levels,

@@ -119,7 +119,7 @@ async function commit(command: string, data?: Record<string, unknown>, after?: (
     after?.();
     close();
     if (command === "configure" || (command === "save_progress" && !after)) play("confirm");
-    render();
+    render(result);
     if (result) welcome(result);
   } catch (error) {
     document.body.ariaBusy = "false";
@@ -292,7 +292,7 @@ function quit() {
   void invoke("quit").catch(fail);
 }
 
-function render() {
+function render(result?: Report) {
   setTheme(currentTheme());
   const full = profile.settings.fullscreen;
   if (activeSlot !== null) {
@@ -301,7 +301,7 @@ function render() {
     if (!name) return;
     if (!world) {
       world = createWorld(name, panel, close,
-        progress => void commit("save_progress", { slot, progress }), checkpoint, welcome);
+        progress => void commit("save_progress", { slot, progress }), checkpoint, welcome, result);
       main.replaceChildren(world.root);
     }
     world.update(profile.progress[slot], scenic, [

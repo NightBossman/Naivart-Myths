@@ -16,7 +16,7 @@ export const words = {
   allFull: "Magazyn i spichlerz są pełne.",
   noRoom: (goods: string[]) => `Brak miejsca · ${goods.join(", ")}`,
   continue: "Graj dalej",
-  absenceTime: (seconds: number) => {
+  interval: (seconds: number) => {
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor(seconds / 60) % 60;
     return [hours && `${number.format(hours)} godz.`, minutes && `${minutes} min`,
@@ -49,6 +49,14 @@ export const words = {
   fields: "Pola surowców",
   military: "Wojsko",
   build: "Wybuduj",
+  construction: "Budowa w toku",
+  done: "Ukończono",
+  constructionTime: (time: string) => `Czas budowy · ${time}`,
+  constructionTarget: (name: string, level: number) => `${name} · poz. ${level}`,
+  completed: (target: string) => `Ukończono · ${target}`,
+  remaining: (time: string) => `Do końca · ${time}`,
+  crew: (name: string, time: string) => `Trwa budowa · ${name} · ${time}`,
+  offlineConstruction: "Budowa trwa także po wyjściu z gry.",
   buildingCost: "Koszt budowy",
   planned: "Plan budowy",
   blocked: "Niespełnione wymagania",
@@ -98,7 +106,7 @@ export const words = {
   fullStock: "Brak miejsca",
   space: (n: number, max: number) => `Zapasy ${number.format(n)} / ${number.format(max)}`,
   needSpace: (name: string) => `Zwiększ pojemność · ${name}`,
-  available: (time: string) => `Rozbudowa możliwa za ${time}`,
+  available: (time: string) => `Surowce dostępne za ${time}`,
   nextHarvest: (time: string) => `Zbierz za ${time}`,
   duration: (seconds: number) => {
     const pad = (n: number) => String(n).padStart(2, "0");

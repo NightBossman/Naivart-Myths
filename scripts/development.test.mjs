@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  costs, develop, funding, goods, harvestInterval, maximum, newSettlement, produce,
+  costs, constructionSeconds, develop, funding, goods, harvestInterval, maximum, newSettlement, produce,
   advance, harvest, rates, reportAfter, resume, sites, storage, requirements, trainingQueue, trainingQuote, rank,
 } from "../src/development.ts";
 import { gameTime } from "../src/clock.ts";
@@ -30,8 +30,8 @@ test("Po pięciu minutach raport obejmuje tylko przyjęte dostawy ze wszystkich 
   assert.equal(result.elapsed, reportAfter);
   assert.equal(result.credited, 300);
   assert.deepEqual(result.deliveries, [
-    { received: [2, 14, 14, 14], full: ["wood"] },
-    { received: [13, 13, 13, 0], full: ["grain"] },
+    { received: [2, 14, 14, 14], full: ["wood"], completed: undefined },
+    { received: [13, 13, 13, 0], full: ["grain"], completed: undefined },
   ]);
   assert.deepEqual(result.total, [15, 27, 27, 14]);
   assert.deepEqual(progress, online);
@@ -103,6 +103,93 @@ test("Dostawy zachowują ułamki, a pełne składy nie gromadzą zaległych zbio
   assert.deepEqual(town.stock, stock);
 });
 
+test("Koszt pobiera się raz, ekipa pracuje lokalnie, a drugie pole zachowuje własny poziom", () => {
+  const progress = empire(100);
+  const other = progress.settlements[0];
+  progress.stock.fill(800);
+  const price = costs(progress, "wood", 2);
+  assert.ok(develop(progress, true, 8, "upgrade"));
+  assert.deepEqual(progress.stock, price.map(n => 800 - n));
+  assert.deepEqual(progress.construction, { index: 8, remaining: 10 });
+  const paid = structuredClone(progress);
+  for (const index of [8, 7, 0, 16]) assert.equal(develop(progress, true, index, "upgrade"), false);
+  assert.deepEqual(progress, paid);
+  assert.ok(develop(other, false, 0, "upgrade"));
+  assert.ok(develop(progress, true, 8, "gather"));
+  assert.equal(harvest(progress, 8).wait, harvestInterval);
+  advance(progress, 109);
+  assert.equal(progress.levels[8], 1);
+  const loaded = JSON.parse(JSON.stringify(progress));
+  assert.equal(resume(loaded, 109).credited, 0);
+  assert.equal(loaded.construction.remaining, 1);
+  const result = resume(loaded, 110);
+  assert.deepEqual(result.deliveries[0].completed, { index: 8, level: 2 });
+  assert.equal(loaded.levels[7], 1);
+  assert.equal(loaded.levels[8], 2);
+  assert.equal(loaded.construction, null);
+  assert.equal(loaded.settlements[0].construction.remaining, 5);
+  assert.equal(harvest(loaded, 8).wait, harvestInterval - 10);
+  assert.ok(develop(loaded, true, 0, "upgrade"));
+  advance(loaded, 115);
+  assert.equal(rank(loaded.settlements[0], "hall"), 2);
+  assert.equal(rank(loaded, "hall"), 1);
+});
+
+test("Offline stosuje nowe stawki i pojemności dopiero po zakończeniu prac", () => {
+  const progress = empire(100);
+  progress.levels[7] = 9;
+  progress.stock.fill(5000);
+  const other = progress.settlements[0];
+  other.levels[6] = 9;
+  other.stock.fill(5000);
+  assert.ok(develop(progress, true, 7, "upgrade"));
+  assert.ok(develop(other, false, 6, "upgrade"));
+  const before = rates(progress)[0];
+  const seconds = progress.construction.remaining;
+  progress.stock.fill(0);
+  other.stock[0] = storage(other, "wood");
+  const online = structuredClone(progress);
+  for (let t = 101; t <= 3700; t++) advance(online, t);
+  const result = resume(progress, 3700);
+  assert.deepEqual(progress, online);
+  assert.equal(result.total[0], Math.floor((before * seconds + rates(progress)[0] * (3600 - seconds)) / 3600)
+    + result.deliveries[1].received[0]);
+  assert.equal(result.deliveries[1].received[0], Math.floor(rates(other)[0] * (3600 - constructionSeconds("warehouse", 9)) / 3600));
+  assert.deepEqual(result.deliveries.map(row => row.completed), [{ index: 7, level: 10 }, { index: 6, level: 10 }]);
+  assert.ok(resume(progress, 3700).deliveries.every(row => !row.completed));
+});
+
+test("Cofnięcie zegara nie skraca budowy, a długa przerwa kończy ją raz", () => {
+  const progress = empire(5000);
+  progress.levels[0] = 24;
+  progress.stock.fill(250000);
+  assert.ok(develop(progress, true, 0, "upgrade"));
+  const total = progress.construction.remaining;
+  resume(progress, 1000);
+  advance(progress, 1100);
+  resume(progress, 5000);
+  assert.equal(progress.construction.remaining, total - 100);
+  const result = resume(progress, 5000 + 72 * 3600);
+  assert.equal(result.credited, 86400);
+  assert.equal(result.deliveries[0].completed.level, 25);
+  assert.equal(progress.construction, null);
+  advance(progress, progress.updated + 86400);
+  assert.equal(rank(progress, "hall"), 25);
+});
+
+test("Budova wojskowa odblokowuje zależne budynki i szkolenie dopiero po ukończeniu", () => {
+  const town = newSettlement("Las", 100);
+  town.levels[0] = 3;
+  town.stock.fill(800);
+  assert.ok(develop(town, true, 16, "upgrade"));
+  assert.ok(requirements(town, "barracks").some(r => !r.met));
+  produce(town, town.updated + town.construction.remaining);
+  assert.ok(develop(town, true, 17, "upgrade"));
+  assert.equal(trainingQuote(town, "barracks", 10, [1]), undefined);
+  produce(town, town.updated + town.construction.remaining);
+  assert.equal(trainingQuote(town, "barracks", 10, [1]).seconds, 10);
+});
+
 test("Każdy poziom muru zwiększa dostawy nawet z pól pierwszego poziomu", () => {
   const town = newSettlement("Las", 1);
   while (town.levels[15] < maximum("wall", true)) {
@@ -116,11 +203,13 @@ test("Mur chroni wyłącznie nowe dostawy, a każde pole ma osobny czas zbioru",
   const town = newSettlement("Las", 1);
   const before = rates(town);
   assert.equal(develop(town, true, 15, "upgrade"), true);
-  assert.ok(rates(town).every((n, i) => n > before[i]));
+  assert.deepEqual(rates(town), before);
   assert.deepEqual(town.stock, [50, 5, 15, 85]);
   assert.equal(develop(town, true, 15, "gather"), false);
   assert.equal(develop(town, true, 7, "gather"), true);
   assert.equal(develop(town, true, 8, "gather"), true);
+  produce(town, town.updated + town.construction.remaining);
+  assert.ok(rates(town).every((n, i) => n > before[i]));
   produce(town, harvestInterval);
   assert.equal(develop(town, true, 7, "gather"), false);
   produce(town, harvestInterval + 1);
@@ -135,6 +224,7 @@ test("Osada sprawdza każdy warunek budowy przed wydaniem surowców", () => {
     const snapshot = structuredClone(town);
     assert.equal(develop(town, capital, sites.indexOf(place), "upgrade"), allowed, place);
     if (!allowed) assert.deepEqual(town, snapshot);
+    else produce(town, town.updated + town.construction.remaining);
   }
   assert.deepEqual(costs(town, "barracks", 1), [210, 140, 260, 120]);
   assert.deepEqual(costs(town, "greatStable", 2), [1000, 540, 845, 385]);
@@ -204,6 +294,7 @@ for (const capital of [true, false]) {
     const town = newSettlement("Gród", 1);
     let steps = 0;
     let firstHour = 0;
+    let working = 0;
     while (true) {
       const offers = sites.flatMap((place, i) => {
         const level = town.levels[i];
@@ -228,6 +319,15 @@ for (const capital of [true, false]) {
         produce(town, town.updated + 1);
       }
       assert.equal(develop(town, capital, i, "upgrade"), true);
+      const duration = town.construction.remaining;
+      assert.ok(Number.isInteger(duration) && duration > 0 && duration <= 12 * 3600);
+      const level = town.levels[i];
+      if (level > 1) assert.ok(duration > constructionSeconds(sites[i], level - 1));
+      working += duration;
+      produce(town, town.updated + duration - 1);
+      assert.equal(town.levels[i], level);
+      produce(town, town.updated + 1);
+      assert.equal(town.levels[i], level + 1);
       assert.ok(town.stock.every((v, j) => v >= 0 && v <= storage(town, goods[j])));
       if (town.updated <= 3601) firstHour++;
       steps++;
@@ -236,6 +336,8 @@ for (const capital of [true, false]) {
     assert.ok(firstHour >= 5 && firstHour < steps / 4);
     const hours = (town.updated - 1) / 3600;
     assert.ok(hours > 24 && hours < 24 * 90);
+    assert.ok(working >= 14 * 86400);
+    console.log(`${kind} · ${(working / 86400).toFixed(1)} dni samej budowy`);
     console.log(`${kind} · ${firstHour} rozbudów w pierwszej godzinie · ${steps} po ${hours.toFixed(1)} godz.`);
     sites.forEach((place, i) => {
       assert.equal(town.levels[i], maximum(place, capital));
