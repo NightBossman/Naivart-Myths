@@ -5,6 +5,8 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
+const MAX_TIME: u64 = 253_402_300_799;
+
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Mix {
     master: u8,
@@ -103,7 +105,7 @@ impl Default for Village {
 impl Village {
     fn valid(&self, limits: &Limits) -> bool {
         self.remainder.iter().all(|&part| part < 3600)
-            && self.updated <= 253_402_300_799
+            && self.updated <= MAX_TIME
             && self
                 .ready
                 .iter()
@@ -133,6 +135,8 @@ pub struct Progress {
     #[serde(flatten)]
     capital: Village,
     #[serde(default)]
+    latest: u64,
+    #[serde(default)]
     settlements: Vec<Settlement>,
 }
 
@@ -144,6 +148,7 @@ impl Progress {
             .position(|place| place == "villa")
             .unwrap();
         self.capital.valid(&RULES.limits.capital)
+            && self.latest <= MAX_TIME
             && self.settlements.len() <= RULES.expansion.len()
             && self.settlements.iter().enumerate().all(|(i, settlement)| {
                 self.capital.levels[villa] >= RULES.expansion[i]
@@ -262,6 +267,7 @@ impl Store {
         *entry = Some(name.to_string());
         next.progress[slot] = Progress::default();
         next.progress[slot].capital.updated = updated;
+        next.progress[slot].latest = updated;
         if !next.progress[slot].valid() {
             return Err(Failure::Write);
         }
@@ -276,7 +282,7 @@ impl Store {
         if progress.settlements.iter().any(|s| !valid_name(&s.name)) {
             return Err(Failure::Name);
         }
-        if !progress.valid() {
+        if !progress.valid() || progress.latest < next.progress[slot].latest {
             return Err(Failure::Write);
         }
         next.progress[slot] = progress;
@@ -356,6 +362,28 @@ mod tests {
         assert_eq!(store.profile.progress[1], progress);
         store.found(1, "Las", Some("Las".into()), 0).unwrap();
         assert_eq!(store.profile.progress[1], Progress::default());
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn time_limit_survives_rollback_and_resets_only_with_the_slot() {
+        let file = path("clock");
+        let mut store = Store::open(file.clone()).unwrap();
+        store.found(0, "Las", None, 2000).unwrap();
+        let mut progress = store.profile.progress[0].clone();
+        progress.capital.updated = 1000;
+        store.save_progress(0, progress.clone()).unwrap();
+        let mut store = Store::open(file.clone()).unwrap();
+        assert_eq!(store.profile.progress[0].latest, 2000);
+        for invalid in [1000, MAX_TIME + 1] {
+            progress.latest = invalid;
+            assert_eq!(
+                store.save_progress(0, progress.clone()),
+                Err(Failure::Write)
+            );
+        }
+        store.found(0, "Gaj", Some("Las".into()), 1000).unwrap();
+        assert_eq!(store.profile.progress[0].latest, 1000);
         fs::remove_file(file).unwrap();
     }
 

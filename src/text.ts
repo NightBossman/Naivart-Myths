@@ -6,6 +6,22 @@ export const words = {
   count: (value: number) => number.format(value),
   start: "Nowa gra",
   load: "Wczytaj grę",
+  welcome: "Witaj z powrotem!",
+  absence: (time: string) => `Czas nieobecności · ${time}`,
+  credited: (time: string) => `Czas produkcji · ${time}`,
+  offlineLimit: "Osady pracowały przez pierwszą dobę nieobecności.",
+  rollback: "Zegar został cofnięty. Pominięto czas rozliczony wcześniej.",
+  deliveries: "Dostawy do osad",
+  received: (value: number) => value ? `+${number.format(value)}` : "0",
+  allFull: "Magazyn i spichlerz są pełne.",
+  noRoom: (goods: string[]) => `Brak miejsca · ${goods.join(", ")}`,
+  continue: "Graj dalej",
+  absenceTime: (seconds: number) => {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds / 60) % 60;
+    return [hours && `${number.format(hours)} godz.`, minutes && `${minutes} min`,
+      (seconds % 60 || !seconds) && `${seconds % 60} s`].filter(Boolean).join(" ");
+  },
   options: "Ustawienia",
   quit: "Wyjdź z gry",
   menu: "Menu główne",

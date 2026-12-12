@@ -21,7 +21,7 @@ export type Village = {
   remainder: number[];
   ready: number[];
 };
-export type Progress = Village & { settlements: (Village & { name: string })[] };
+export type Progress = Village & { latest: number; settlements: (Village & { name: string })[] };
 
 export function isField(place: Place): place is Good {
   return rules.goods.includes(place);
@@ -30,6 +30,8 @@ export function isField(place: Place): place is Good {
 const fields = sites.filter(isField);
 const firstField = sites.findIndex(isField);
 const hour = 3600;
+export const reportAfter = 5 * 60;
+const offlineLimit = 24 * hour;
 export const { harvestInterval } = rules;
 
 export function newSettlement(name: string, now: number) {
@@ -96,6 +98,38 @@ export function produce(village: Village, now: number) {
     });
   }
   village.updated = now;
+}
+
+export function advance(progress: Progress, now: number) {
+  produce(progress, now);
+  for (const settlement of progress.settlements) produce(settlement, now);
+  progress.latest = Math.max(progress.latest, now);
+}
+
+// Starsze zapisy rozliczały tylko oglądaną osadę. Wyrównujemy je przed liczeniem zysków.
+export function resume(progress: Progress, now: number, sameSession = false) {
+  const villages = [progress, ...progress.settlements];
+  const last = Math.max(...villages.map(v => v.updated));
+  const elapsed = last ? Math.max(0, now - last) : 0;
+  const latest = Math.max(last, progress.latest);
+  const eligible = sameSession ? elapsed : Math.min(elapsed, Math.max(0, now - latest));
+  const credited = Math.min(eligible, offlineLimit);
+  const total = goods.map(() => 0);
+  const deliveries = villages.map(village => {
+    produce(village, last);
+    // Po cofnięciu zegara zachowujemy pozostały czas do zbiorów i pozwalamy grać od razu.
+    const start = now - credited;
+    village.ready = village.ready.map(time => time > last ? start + time - last : 0);
+    village.updated = start;
+    const before = [...village.stock];
+    produce(village, now);
+    const received = village.stock.map((value, i) => value - before[i]);
+    received.forEach((value, i) => { total[i] += value; });
+    const full = goods.filter((good, i) => village.stock[i] >= storage(village, good));
+    return { received, full };
+  });
+  progress.latest = Math.max(latest, now);
+  return { elapsed, credited, total, deliveries, rollback: eligible < elapsed, limited: eligible > offlineLimit };
 }
 
 export function harvest(village: Village, index: number) {

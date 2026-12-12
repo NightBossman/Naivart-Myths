@@ -5,8 +5,8 @@ import {
   Info, Maximize, Minimize, Play, Settings, Tent, Volume2, X,
 } from "lucide";
 import { busy, button, node } from "./controls";
-import { createWorld } from "./world";
-import { type Progress, produce } from "./development";
+import { createWorld, type Report, reportContent } from "./world";
+import { type Progress, reportAfter, resume } from "./development";
 import { gameTime } from "./clock";
 import { type Mix, type Theme, play, setMix, setTheme, wake } from "./audio/player";
 import { APP_NAME, words as t } from "./text";
@@ -24,26 +24,51 @@ type Profile = {
 
 const main = document.querySelector("main") as HTMLElement;
 const dialog = document.querySelector("dialog") as HTMLDialogElement;
+const report = node("dialog", "", "report");
+report.setAttribute("aria-labelledby", "welcome");
+document.body.append(report);
 const keys = { back: "Escape", fullscreen: "F11" };
 let profile: Profile;
 let activeSlot: number | null = null;
 let world: ReturnType<typeof createWorld> | undefined;
 let scenic = false;
+let away = document.hidden;
+let saving: Promise<void> | undefined;
 document.title = APP_NAME;
 
 function currentTheme(): Theme {
   return activeSlot !== null ? "village" : "menu";
 }
 
+function dismiss(target: HTMLDialogElement) {
+  if (!target.open || target.classList.contains("leaving")) return;
+  target.classList.add("leaving");
+  Promise.allSettled(target.getAnimations().map(a => a.finished)).then(() => {
+    target.close();
+    target.classList.remove("leaving");
+  });
+}
+
 function close() {
-  if (busy() || !profile || !dialog.open || dialog.classList.contains("leaving")) return;
+  if (busy() || !profile || !dialog.open) return;
   setMix(profile.settings.audio);
   setTheme(currentTheme());
-  dialog.classList.add("leaving");
-  Promise.allSettled(dialog.getAnimations().map(a => a.finished)).then(() => {
-    dialog.close();
-    dialog.classList.remove("leaving");
-  });
+  dismiss(dialog);
+}
+
+function welcome(result: Report) {
+  if (activeSlot === null || result.elapsed < reportAfter) return;
+  const name = profile.villages[activeSlot];
+  if (!name) return;
+  const names = [name, ...profile.progress[activeSlot].settlements.map(s => s.name)];
+  const heading = node("h2", t.welcome);
+  heading.id = "welcome";
+  heading.tabIndex = -1;
+  const done = () => dismiss(report);
+  report.replaceChildren(heading, ...reportContent(result, names),
+    button(t.continue, Play, done, "primary"), button(t.close, X, done, "round"));
+  if (!report.open) report.showModal();
+  heading.focus();
 }
 
 function panel(title: string, ...content: HTMLElement[]) {
@@ -72,21 +97,35 @@ function fail(error: unknown) {
   dialog.querySelector("h2")?.after(alert);
 }
 
-async function commit(command: string, data?: Record<string, unknown>, after?: () => void) {
+// Zapis w tle nie zamyka okien, nie odtwarza dźwięku i nie cofa zmian z kolejnej sekundy.
+function checkpoint() {
+  if (!world || activeSlot === null || busy()) return;
+  const data = { slot: activeSlot, progress: world.snapshot() };
+  const write = async () => { await invoke("save_progress", data); };
+  saving = (saving ? saving.then(write) : write()).catch(fail);
+}
+
+async function commit(command: string, data?: Record<string, unknown>, after?: () => void, result?: Report) {
   if (busy()) return;
   document.body.ariaBusy = "true";
   try {
-    profile = await invoke<Profile>(command, data);
+    if (saving) await saving;
+    const next = await invoke<Profile>(command, data);
+    if (command === "configure" && world) next.progress = profile.progress;
+    profile = next;
     document.body.ariaBusy = "false";
     setMix(profile.settings.audio);
     document.body.classList.toggle("reduced", profile.settings.reduced);
     after?.();
     close();
-    if (command === "configure" || command === "save_progress") play("confirm");
+    if (command === "configure" || (command === "save_progress" && !after)) play("confirm");
     render();
+    if (result) welcome(result);
   } catch (error) {
     document.body.ariaBusy = "false";
     fail(error);
+  } finally {
+    world?.setAway(away);
   }
 }
 
@@ -130,14 +169,8 @@ function slots(create: boolean) {
           play("load");
         };
         const progress = structuredClone(profile.progress[slot]);
-        if (!progress.updated) {
-          produce(progress, gameTime());
-          void commit("save_progress", { slot, progress }, enter);
-        } else {
-          enter();
-          close();
-          render();
-        }
+        const result = resume(progress, gameTime());
+        void commit("save_progress", { slot, progress }, enter, result);
       }
     });
   });
@@ -245,11 +278,14 @@ function toggleScenery() {
 }
 
 function back() {
-  scenic = false;
-  activeSlot = null;
-  world?.dispose();
-  world = undefined;
-  render();
+  if (!world) return;
+  world.tick();
+  void commit("save_progress", { slot: activeSlot, progress: world.snapshot() }, () => {
+    scenic = false;
+    activeSlot = null;
+    world?.dispose();
+    world = undefined;
+  });
 }
 
 function quit() {
@@ -264,7 +300,8 @@ function render() {
     const name = profile.villages[slot];
     if (!name) return;
     if (!world) {
-      world = createWorld(name, panel, close, progress => void commit("save_progress", { slot, progress }));
+      world = createWorld(name, panel, close,
+        progress => void commit("save_progress", { slot, progress }), checkpoint, welcome);
       main.replaceChildren(world.root);
     }
     world.update(profile.progress[slot], scenic, [
@@ -301,6 +338,16 @@ function render() {
 }
 
 dialog.oncancel = event => { event.preventDefault(); close(); };
+report.oncancel = event => { event.preventDefault(); dismiss(report); };
+function presence(absent: boolean) {
+  away = absent;
+  if (!busy()) world?.setAway(away);
+}
+window.addEventListener("blur", () => presence(true));
+window.addEventListener("focus", () => presence(document.hidden));
+document.addEventListener("visibilitychange", () => presence(document.hidden));
+window.addEventListener("pagehide", () => presence(true));
+window.addEventListener("pageshow", () => presence(document.hidden));
 document.addEventListener("contextmenu", event => event.preventDefault());
 function wakeAudio() {
   if (profile) wake();
@@ -311,7 +358,7 @@ document.onkeydown = event => {
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
   if (!event.repeat) wakeAudio();
   if (event.key === keys.fullscreen) event.preventDefault();
-  if (event.repeat || dialog.open || busy() || !profile) return;
+  if (event.repeat || dialog.open || report.open || busy() || !profile) return;
   if (event.key === keys.fullscreen) toggleScreen();
   if (event.key === keys.back) {
     event.preventDefault();

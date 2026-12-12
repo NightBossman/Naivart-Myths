@@ -45,7 +45,9 @@
   box-shadow: none;
   color: var(--paper);
   text-shadow: inherit;
-  position: static;
+  position: relative;
+  height: 100%;
+  min-height: 0;
   transform: none;
 }
 .village-name span {
@@ -59,7 +61,7 @@
 .village-name::before {
   content: "";
   position: absolute;
-  left: var(--step);
+  left: 0;
   top: 0;
   width: calc(.84 * var(--hud));
   height: calc(1.32 * var(--hud));
@@ -258,6 +260,38 @@
 .inspection .amount { display: grid; justify-items: center; }
 .inspection .space, .limits { font-size: .84em; }
 .limits { margin-top: var(--small); }
+dialog.report { width: min(94vw, 26em); }
+.report .absence, .report .delivery strong {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--small);
+  color: var(--teal);
+}
+.report :is(.absence, .delivery) svg { width: 1em; height: 1em; flex: none; }
+.totals, .breakdown { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.totals {
+  background: var(--timber);
+  color: var(--ivory);
+  padding: var(--step) 0;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: var(--emboss);
+}
+.totals .amount { display: grid; justify-items: center; gap: var(--small); }
+.totals .amount + .amount { border-left: 1px solid var(--copper); }
+.totals small { color: var(--gold); font: var(--body); font-size: .94em; }
+.delivery { text-align: center; overflow-wrap: anywhere; }
+.delivery + .delivery { padding-top: var(--small); border-top: 1px solid var(--copper); }
+.delivery .limits, .report > .limits { color: var(--clay); }
+.breakdown { margin-top: var(--small); }
+.report .breakdown .amount { justify-content: center; font-size: .76em; }
+.breakdown .amount i { width: 1.4em; height: 1.4em; }
+@media (max-width: 520px) {
+  .report { padding-inline: var(--step); }
+  .totals, .breakdown { grid-template-columns: repeat(2, 1fr); row-gap: var(--step); }
+  .totals .amount:nth-child(odd) { border-left: none; }
+}
 .inspection .error { color: var(--gold); text-decoration: underline; }
 dialog.inspection button { border-radius: 3px; color: var(--ink); }
 .inspection button.primary { color: var(--ivory); }
@@ -288,6 +322,10 @@ dialog.inspection button { border-radius: 3px; color: var(--ink); }
   .scenic .round:nth-child(3) { transform: translate(100%, calc(2.7 * var(--hud))); }
 }
 @media (max-height: 640px) {
-  .inspection { padding-block: var(--step); }
-  dialog.inspection > :not(:first-child, .round) { margin-top: var(--small); }
+  .inspection, .report { padding-block: var(--step); }
+  dialog:is(.inspection, .report) > :not(:first-child, .round) { margin-top: var(--small); }
+  dialog.report { max-height: calc(100dvh - var(--step)); width: min(94vw, 32em); }
+  .totals { padding-block: var(--small); }
+  .totals .amount { gap: 0; }
+  .delivery .limits, .delivery .breakdown { margin-top: 0; }
 }

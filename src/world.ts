@@ -1,5 +1,5 @@
 // Moduł łączy mapy osady i pól ze wspólnym paskiem zapasów i oknami rozbudowy.
-import { ArrowDownToLine, ChevronDown, createElement, Crown, Flag, Hammer, Landmark, Tent, Wheat } from "lucide";
+import { ArrowDownToLine, ChevronDown, Clock, createElement, Crown, Flag, Hammer, Landmark, Tent, Wheat } from "lucide";
 import { button, node } from "./controls";
 import { words as t } from "./text";
 import settlement from "./settlement.webp";
@@ -8,7 +8,7 @@ import fields from "./fields.webp";
 import { gameTime } from "./clock";
 import {
   costs, develop, effect, expansion, funding, type Good, goods, harvest, isField, limits,
-  maximum, newSettlement, output, type Progress, produce, rank, rates, sites, storage, type Village,
+  advance, maximum, newSettlement, output, type Progress, rank, rates, reportAfter, resume, sites, storage, type Village,
 } from "./development";
 
 type Panel = (title: string, ...content: HTMLElement[]) => void;
@@ -36,12 +36,17 @@ const areas: Area[] = [
   [85, 314, 675, 885, 490, 833, "0 30%, 6% 0, 15% 0, 9% 29%, 13% 51%, 29% 69%, 62% 84%, 100% 89%, 100% 100%, 57% 94%, 21% 76%, 5% 55%"],
 ];
 
-function amount(good: Good, value: number) {
+function amount(good: Good, value: number, total = false) {
   const item = node("span", "", "amount");
   const icon = node("i", "", good);
-  icon.setAttribute("role", "img");
-  icon.setAttribute("aria-label", t.goods[good]);
-  item.append(icon, node("b", t.count(value)));
+  if (total) {
+    item.append(node("small", t.goods[good]));
+    icon.setAttribute("aria-hidden", "true");
+  } else {
+    icon.setAttribute("role", "img");
+    icon.setAttribute("aria-label", t.goods[good]);
+  }
+  item.append(icon, node("b", total ? t.received(value) : t.count(value)));
   return item;
 }
 
@@ -157,7 +162,43 @@ function scene(url: string) {
   return layer;
 }
 
-export function createWorld(name: string, panel: Panel, close: () => void, save: (next: Progress) => void) {
+export type Report = ReturnType<typeof resume>;
+
+export function reportContent(result: Report, names: string[]) {
+  const time = node("p", t.absence(t.absenceTime(result.elapsed)), "absence");
+  time.prepend(createElement(Clock, { "aria-hidden": "true" }));
+  const content: HTMLElement[] = [time];
+  if (result.credited < result.elapsed) {
+    content.push(node("p", t.credited(t.absenceTime(result.credited))));
+    if (result.rollback) content.push(node("p", t.rollback, "limits"));
+    if (result.limited) content.push(node("p", t.offlineLimit, "limits"));
+  }
+  const totals = node("div", "", "totals");
+  totals.setAttribute("role", "group");
+  totals.ariaLabel = t.deliveries;
+  totals.append(...goods.map((good, i) => amount(good, result.total[i], true)));
+  content.push(totals);
+  result.deliveries.forEach(({ received, full }, i) => {
+    const row = node("div", "", "delivery");
+    const title = node("strong", names[i]);
+    title.prepend(createElement(i ? Tent : Crown, { "aria-label": i ? t.settlement : t.capital }));
+    row.append(title);
+    if (names.length > 1) {
+      const amounts = node("div", "", "breakdown");
+      amounts.append(...goods.map((good, j) => amount(good, received[j])));
+      row.append(amounts);
+    }
+    if (full.length) {
+      const notice = full.length === goods.length ? t.allFull : t.noRoom(full.map(good => t.goods[good]));
+      row.append(node("p", notice, "limits"));
+    }
+    content.push(row);
+  });
+  return content;
+}
+
+export function createWorld(name: string, panel: Panel, close: () => void, save: (next: Progress) => void,
+  checkpoint: () => void, report: (result: Report) => void) {
   const root = node("div", "", "world");
   const village = scene(settlement);
   const countryside = scene(fields);
@@ -175,6 +216,8 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
   root.append(village, countryside, bar);
 
   let progress: Progress;
+  let paused = false;
+  let lastSave = gameTime();
   let onFields = false;
   let selected = 0;
   let active: Village;
@@ -244,8 +287,9 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
     form.append(label, submit, button(t.back, null, manage));
     form.onsubmit = event => {
       event.preventDefault();
+      tick();
       const next = structuredClone(progress);
-      next.settlements.push(newSettlement(input.value.trim(), gameTime()));
+      next.settlements.push(newSettlement(input.value.trim(), next.updated));
       save(next);
     };
     panel(t.newSettlement, form);
@@ -268,10 +312,35 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
     });
   }
 
-  function tick() {
-    produce(active, gameTime());
+  function tick(returned = false) {
+    if (paused) return;
+    const now = gameTime();
+    if (returned || now - progress.updated >= reportAfter) {
+      const result = resume(progress, now, true);
+      checkpoint();
+      if (result.elapsed >= reportAfter) report(result);
+    } else {
+      advance(progress, now);
+    }
     paintStock();
     if (refresh && !refresh()) refresh = undefined;
+  }
+
+  function setAway(away: boolean) {
+    if (paused === away) return;
+    if (away) {
+      tick();
+      paused = true;
+      checkpoint();
+    } else {
+      paused = false;
+      tick(true);
+    }
+  }
+
+  function snapshot() {
+    lastSave = progress.updated;
+    return structuredClone(progress);
   }
 
   function select(index: number) {
@@ -282,7 +351,6 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
     caption.textContent = progress.settlements[index - 1]?.name ?? name;
     role.textContent = index ? t.settlement : t.capital;
     title.ariaLabel = `${t.settlements} · ${role.textContent} · ${caption.textContent}`;
-    produce(active, gameTime());
     paintStock(same);
     markers.forEach(({ target, medal }, i) => {
       const level = active.levels[i];
@@ -297,13 +365,17 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
 
   function update(next: Progress, scenic: boolean, buttons: HTMLButtonElement[]) {
     const added = progress && next.settlements.length > progress.settlements.length;
-    progress = structuredClone(next);
+    progress = next;
     root.classList.toggle("scenic", scenic);
     switchTo(onFields);
     if (scenic) village.inert = countryside.inert = true;
     tools.replaceChildren(...buttons);
     select(added ? progress.settlements.length : selected);
   }
-  const timer = window.setInterval(tick, 1000);
-  return { root, update, dispose: () => window.clearInterval(timer) };
+  const timer = window.setInterval(() => {
+    if (paused) return;
+    tick();
+    if (progress.updated - lastSave >= 30) checkpoint();
+  }, 1000);
+  return { root, update, setAway, snapshot, tick, dispose: () => window.clearInterval(timer) };
 }

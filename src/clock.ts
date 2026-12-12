@@ -1,4 +1,4 @@
-// Zegar gry podaje czas w pełnych sekundach, także po przerwie w grze.
+// Zegar gry odmierza sekundy od uruchomienia niezależnie od zmian godziny w systemie.
 export function gameTime() {
-  return Math.floor(Date.now() / 1000);
+  return Math.floor((performance.timeOrigin + performance.now()) / 1000);
 }
