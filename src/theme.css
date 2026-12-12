@@ -182,6 +182,48 @@ input[type="checkbox"]::after {
   transition: transform var(--speed);
 }
 input[type="checkbox"]:checked::after { transform: translateY(-10%) rotate(45deg); }
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: var(--small) var(--step) var(--step);
+  border: 2px solid var(--copper);
+  border-radius: 12px;
+}
+legend, fieldset p { color: var(--clay); }
+legend { padding-inline: var(--small); }
+.volume {
+  display: grid;
+  grid-template-columns: 4.1em minmax(0, 1fr) 2.45em;
+  min-height: 1.65em;
+}
+.volume span { text-align: right; font-variant-numeric: tabular-nums; }
+input[type="range"] {
+  margin: 0;
+  padding: 0;
+  border: none;
+  height: 1.5em;
+  accent-color: var(--teal);
+  background: transparent;
+  cursor: pointer;
+}
+fieldset p { margin-block: var(--small); font-size: .9em; }
+.preview {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--small);
+}
+.preview button { padding: var(--small) 0; gap: .3em; font-size: .85em; }
+.preview button svg { position: static; width: 1em; }
+.preview button[aria-pressed="true"] {
+  background: var(--action);
+  color: var(--ivory);
+  text-shadow: 0 1px var(--veil);
+}
+@media (max-height: 640px) {
+  dialog:has(fieldset) { padding-block: var(--step); }
+  dialog:has(fieldset) > :not(:first-child, .round) { margin-top: var(--small); }
+  dialog:has(fieldset) h2 { min-height: var(--hit); }
+}
 summary { text-align: center; cursor: pointer; text-decoration: underline; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .65em; user-select: text; }
 .error { color: var(--clay); overflow-wrap: anywhere; }

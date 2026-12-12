@@ -4,10 +4,33 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
+pub struct Mix {
+    master: u8,
+    music: u8,
+    effects: u8,
+    muted: bool,
+}
+
+impl Default for Mix {
+    fn default() -> Self {
+        serde_json::from_str(include_str!("../../src/audio/mix.json"))
+            .expect("Błędna konfiguracja dźwięku")
+    }
+}
+
+impl Mix {
+    fn valid(self) -> bool {
+        self.master <= 100 && self.music <= 100 && self.effects <= 100
+    }
+}
+
 #[derive(Clone, Copy, Default, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Settings {
     pub fullscreen: bool,
     pub reduced: bool,
+    #[serde(default)]
+    pub audio: Mix,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize, Debug, PartialEq)]
@@ -52,6 +75,7 @@ impl Store {
             Ok(bytes) => {
                 let save: Save = serde_json::from_slice(&bytes).map_err(|_| Failure::Read)?;
                 if save.version != 1
+                    || !save.profile.settings.audio.valid()
                     || !save
                         .profile
                         .villages
@@ -116,6 +140,9 @@ impl Store {
     }
 
     pub fn configure(&mut self, settings: Settings) -> Result<Profile, Failure> {
+        if !settings.audio.valid() {
+            return Err(Failure::Write);
+        }
         self.persist(Profile {
             settings,
             ..self.profile.clone()
@@ -139,6 +166,12 @@ mod tests {
         let settings = Settings {
             fullscreen: true,
             reduced: false,
+            audio: Mix {
+                master: 42,
+                music: 0,
+                effects: 100,
+                muted: true,
+            },
         };
         store.configure(settings).unwrap();
         store.found(0, "Rzym", None).unwrap();
@@ -155,6 +188,26 @@ mod tests {
             Store::open(file.clone()).unwrap().profile.villages[2].as_deref(),
             Some("Las")
         );
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn old_saves_gain_sound_settings_without_losing_villages() {
+        let file = path("legacy");
+        let data = br#"{"version":1,"profile":{"settings":{"fullscreen":true,"reduced":true},"villages":["Las",null,null]}}"#;
+        fs::write(&file, data).unwrap();
+        let mut store = Store::open(file.clone()).unwrap();
+        let mut settings = store.profile.settings;
+        assert!(settings.fullscreen && settings.reduced);
+        assert_eq!(settings.audio, Mix::default());
+        settings.audio.music = 101;
+        assert_eq!(store.configure(settings), Err(Failure::Write));
+        assert_eq!(fs::read(&file).unwrap(), data);
+        settings.audio.music = 0;
+        store.configure(settings).unwrap();
+        let profile = Store::open(file.clone()).unwrap().profile;
+        assert_eq!(profile.settings, settings);
+        assert_eq!(profile.villages[0].as_deref(), Some("Las"));
         fs::remove_file(file).unwrap();
     }
 

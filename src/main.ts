@@ -2,8 +2,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowLeft, BookOpen, Check, createElement, DoorOpen, Eye, EyeOff, Flag,
-  type IconNode, Info, Maximize, Minimize, Settings, Tent, X,
+  type IconNode, Info, Maximize, Minimize, Play, Settings, Tent, Volume2, X,
 } from "lucide";
+import { type Mix, type Theme, play, setMix, setTheme, wake } from "./audio/player";
 import { APP_NAME, words as t } from "./text";
 import { version } from "../package.json";
 import lucide from "lucide/LICENSE?raw";
@@ -13,7 +14,7 @@ import "./theme.css";
 
 type Profile = {
   villages: (string | null)[];
-  settings: { fullscreen: boolean; reduced: boolean };
+  settings: { fullscreen: boolean; reduced: boolean; audio: Mix };
 };
 
 const main = document.querySelector("main") as HTMLElement;
@@ -43,8 +44,15 @@ function button(label: string, icon: IconNode, action: () => void, style = "") {
   return control;
 }
 
-function close() {
-  if (busy || !profile || !dialog.open) return;
+function currentTheme(): Theme {
+  return village ? "village" : "menu";
+}
+
+function close(cancel = true) {
+  if (busy || !profile || !dialog.open || dialog.classList.contains("leaving")) return;
+  setMix(profile.settings.audio);
+  setTheme(currentTheme());
+  if (cancel) play("close");
   dialog.classList.add("leaving");
   Promise.allSettled(dialog.getAnimations().map(a => a.finished)).then(() => {
     dialog.close();
@@ -61,6 +69,7 @@ function panel(title: string, ...content: HTMLElement[]) {
 }
 
 function fail(error: unknown) {
+  play("error");
   const key = String(error);
   const message = Object.hasOwn(t.errors, key)
     ? t.errors[key as keyof typeof t.errors] : t.errors.unknown;
@@ -79,10 +88,12 @@ async function commit(command: string, data?: Record<string, unknown>, after?: (
   busy = true;
   try {
     profile = await invoke<Profile>(command, data);
+    setMix(profile.settings.audio);
     document.body.classList.toggle("reduced", profile.settings.reduced);
     busy = false;
     after?.();
-    close();
+    close(false);
+    if (command === "configure") play("confirm");
     render();
   } catch (error) {
     fail(error);
@@ -92,6 +103,7 @@ async function commit(command: string, data?: Record<string, unknown>, after?: (
 }
 
 function nameVillage(slot: number, previous: string | null) {
+  play(previous ? "warning" : "open");
   const form = node("form");
   const input = node("input");
   input.maxLength = 24;
@@ -103,24 +115,28 @@ function nameVillage(slot: number, previous: string | null) {
   if (previous) form.append(node("p", t.replace(previous), "error"));
   const submit = button(t.found, Flag, () => {}, "primary");
   submit.type = "submit";
-  form.append(submit, button(t.back, ArrowLeft, () => slots(true)));
+  form.append(submit, button(t.back, ArrowLeft, () => slots(true, true)));
+  input.oninvalid = () => play("error");
   form.onsubmit = event => {
     event.preventDefault();
     void commit("found", { slot, previous, name: input.value }, () => {
       village = profile.villages[slot];
+      play("found");
     });
   };
   panel(t.start, form);
 }
 
-function slots(create: boolean) {
+function slots(create: boolean, returning = false) {
+  play(returning ? "close" : "open");
   const entries = profile.villages.flatMap((name, slot) => {
     if (!name && !create) return [];
     return button(name ?? t.empty(slot + 1), name ? Tent : Flag, () => {
       if (create) nameVillage(slot, name);
       else {
         village = name;
-        close();
+        play("load");
+        close(false);
         render();
       }
     });
@@ -129,24 +145,78 @@ function slots(create: boolean) {
 }
 
 function options() {
+  play("open");
+  const audio = { ...profile.settings.audio };
   function toggle(text: string, checked: boolean) {
     const row = node("label", text);
     const input = node("input");
     input.type = "checkbox";
     input.checked = checked;
+    input.onchange = () => play(input.checked ? "on" : "off");
     row.append(input);
     return { row, input };
   }
   const full = toggle(t.full, profile.settings.fullscreen);
   const reduced = toggle(t.reduced, profile.settings.reduced);
-  panel(t.options, full.row, reduced.row, button(t.apply, Check, () => {
-    const settings = { fullscreen: full.input.checked, reduced: reduced.input.checked };
+  const mute = toggle(t.mute, audio.muted);
+  mute.input.onchange = () => {
+    audio.muted = mute.input.checked;
+    setMix(audio);
+    if (!audio.muted) play("on");
+  };
+  function volume(key: "master" | "music" | "effects") {
+    const row = node("label", t[key], "volume");
+    const input = node("input");
+    input.type = "range";
+    input.value = String(audio[key]);
+    const value = node("span");
+    value.setAttribute("aria-hidden", "true");
+    function display() {
+      value.textContent = t.percent(audio[key]);
+      input.setAttribute("aria-valuetext", value.textContent);
+    }
+    display();
+    input.oninput = () => {
+      audio[key] = input.valueAsNumber;
+      display();
+      setMix(audio);
+    };
+    if (key !== "music") input.onchange = () => play("confirm");
+    row.append(input, value);
+    return row;
+  }
+  const sound = node("fieldset");
+  const preview = node("div", "", "preview");
+  preview.setAttribute("role", "group");
+  preview.setAttribute("aria-label", t.listen);
+  const themes = Object.keys(t.themes) as Theme[];
+  function select(selected: Theme) {
+    themes.forEach((theme, i) => {
+      const control = preview.children[i];
+      const active = selected === theme;
+      control.setAttribute("aria-pressed", String(active));
+      control.querySelector("svg")?.replaceWith(createElement(active ? Volume2 : Play, { "aria-hidden": "true" }));
+    });
+  }
+  for (const theme of themes) {
+    preview.append(button(t.themes[theme], Play, () => {
+      setTheme(theme);
+      select(theme);
+    }));
+  }
+  select(currentTheme());
+  sound.append(node("legend", t.sound), mute.row, volume("master"), volume("music"),
+    volume("effects"), node("p", t.listen), preview);
+  panel(t.options, full.row, reduced.row, sound, button(t.apply, Check, () => {
+    const settings = { fullscreen: full.input.checked, reduced: reduced.input.checked, audio };
     void commit("configure", { settings });
   }, "primary"));
 }
 
 function credits() {
+  play("open");
   const details = node("details");
+  details.ontoggle = () => play(details.open ? "open" : "close");
   details.append(node("summary", t.licenses), node("pre", [lucide, alegreya, cinzel].join("\n\n")));
   panel(t.credits, node("p", t.design), node("p", t.artwork), details);
 }
@@ -158,10 +228,12 @@ function toggleScreen() {
 
 function toggleScenery() {
   scenic = !scenic;
+  play(scenic ? "hide" : "show");
   render();
 }
 
 function back() {
+  play("back");
   scenic = false;
   village = null;
   render();
@@ -172,6 +244,7 @@ function quit() {
 }
 
 function render() {
+  setTheme(currentTheme());
   const full = profile.settings.fullscreen;
   const tools = node("aside");
   if (!scenic) tools.append(
@@ -188,15 +261,16 @@ function render() {
   const nav = node("nav");
   if (village) {
     title.append(node("small", t.sunrise), node("strong", village));
-    nav.append(button(t.menu, ArrowLeft, back, "primary"));
+    nav.append(button(t.menu, ArrowLeft, back, "primary"), button(t.options, Settings, options));
   } else {
     const [first, second] = APP_NAME.split(" ");
     title.append(node("i"), node("strong", first), node("small", second));
     nav.append(button(t.start, Flag, () => slots(true), "primary"));
     if (profile.villages.some(Boolean)) nav.append(button(t.load, BookOpen, () => slots(false)));
-    nav.append(button(t.options, Settings, options), button(t.quit, DoorOpen, () =>
-      panel(t.exitQuestion, button(t.quit, DoorOpen, quit, "primary"), button(t.cancel, ArrowLeft, close))
-    ));
+    nav.append(button(t.options, Settings, options), button(t.quit, DoorOpen, () => {
+      play("warning");
+      panel(t.exitQuestion, button(t.quit, DoorOpen, quit, "primary"), button(t.cancel, ArrowLeft, close));
+    }));
     main.append(node("footer", `v${version}`));
   }
   section.append(title, nav);
@@ -204,11 +278,18 @@ function render() {
 }
 
 dialog.oncancel = event => { event.preventDefault(); close(); };
+function wakeAudio() {
+  if (profile) wake();
+}
+document.addEventListener("pointerdown", wakeAudio, true);
+document.addEventListener("click", wakeAudio, true);
 document.onkeydown = event => {
+  if (!event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) wakeAudio();
   if (event.key === keys.fullscreen) event.preventDefault();
   if (event.repeat || dialog.open || busy || !profile) return;
   if (event.key === keys.fullscreen) toggleScreen();
   if (event.key === keys.back) {
+    event.preventDefault();
     if (scenic) toggleScenery();
     else if (village) back();
     else options();
