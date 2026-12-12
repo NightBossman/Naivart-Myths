@@ -29,8 +29,11 @@ fn found(
     slot: usize,
     name: String,
     previous: Option<String>,
+    updated: u64,
 ) -> Result<Profile, Failure> {
-    access(&session, |store| store.found(slot, &name, previous))
+    access(&session, |store| {
+        store.found(slot, &name, previous, updated)
+    })
 }
 
 #[tauri::command]

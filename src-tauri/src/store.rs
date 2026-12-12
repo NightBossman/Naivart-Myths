@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
+use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Mix {
@@ -35,24 +36,120 @@ pub struct Settings {
     pub audio: Mix,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
-pub struct Progress {
-    stock: [u32; 4],
-    levels: [u8; 15],
+#[derive(Deserialize)]
+struct Limits {
+    building: u8,
+    field: u8,
+    wall: u8,
 }
 
-impl Default for Progress {
+#[derive(Deserialize)]
+struct Roles {
+    capital: Limits,
+    settlement: Limits,
+}
+
+#[derive(Deserialize)]
+struct Rules {
+    stock: [u32; 4],
+    goods: [String; 4],
+    sites: [String; 16],
+    limits: Roles,
+    expansion: Vec<u8>,
+    #[serde(rename = "harvestInterval")]
+    harvest_interval: u64,
+}
+
+static RULES: LazyLock<Rules> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../src/development.json"))
+        .expect("Błędna konfiguracja rozwoju osad")
+});
+
+fn levels<'de, D: serde::Deserializer<'de>>(data: D) -> Result<[u8; 16], D::Error> {
+    let mut values = Vec::<u8>::deserialize(data)?;
+    if values.len() == 15 {
+        values.push(1);
+    }
+    values
+        .try_into()
+        .map_err(|_| serde::de::Error::custom("Błędna liczba miejsc"))
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+struct Village {
+    stock: [u32; 4],
+    #[serde(deserialize_with = "levels")]
+    levels: [u8; 16],
+    #[serde(default)]
+    updated: u64,
+    #[serde(default)]
+    remainder: [u16; 4],
+    #[serde(default)]
+    ready: [u64; 8],
+}
+
+impl Default for Village {
     fn default() -> Self {
         Self {
-            stock: [80, 60, 40, 100],
-            levels: [1; 15],
+            stock: RULES.stock,
+            levels: [1; 16],
+            updated: 0,
+            remainder: [0; 4],
+            ready: [0; 8],
         }
     }
 }
 
+impl Village {
+    fn valid(&self, limits: &Limits) -> bool {
+        self.remainder.iter().all(|&part| part < 3600)
+            && self.updated <= 253_402_300_799
+            && self
+                .ready
+                .iter()
+                .all(|&time| time <= self.updated + RULES.harvest_interval)
+            && RULES.sites.iter().zip(self.levels).all(|(place, level)| {
+                let limit = if place == "wall" {
+                    limits.wall
+                } else if RULES.goods.contains(place) {
+                    limits.field
+                } else {
+                    limits.building
+                };
+                (1..=limit).contains(&level)
+            })
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+struct Settlement {
+    name: String,
+    #[serde(flatten)]
+    village: Village,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize, Debug, PartialEq)]
+pub struct Progress {
+    #[serde(flatten)]
+    capital: Village,
+    #[serde(default)]
+    settlements: Vec<Settlement>,
+}
+
 impl Progress {
     fn valid(&self) -> bool {
-        self.levels.iter().all(|level| (1..=3).contains(level))
+        let villa = RULES
+            .sites
+            .iter()
+            .position(|place| place == "villa")
+            .unwrap();
+        self.capital.valid(&RULES.limits.capital)
+            && self.settlements.len() <= RULES.expansion.len()
+            && self.settlements.iter().enumerate().all(|(i, settlement)| {
+                self.capital.levels[villa] >= RULES.expansion[i]
+                    && valid_name(&settlement.name)
+                    && settlement.village.valid(&RULES.limits.settlement)
+            })
     }
 }
 
@@ -151,6 +248,7 @@ impl Store {
         slot: usize,
         name: &str,
         previous: Option<String>,
+        updated: u64,
     ) -> Result<Profile, Failure> {
         let name = name.trim();
         if !valid_name(name) {
@@ -163,6 +261,10 @@ impl Store {
         }
         *entry = Some(name.to_string());
         next.progress[slot] = Progress::default();
+        next.progress[slot].capital.updated = updated;
+        if !next.progress[slot].valid() {
+            return Err(Failure::Write);
+        }
         self.persist(next)
     }
 
@@ -170,6 +272,9 @@ impl Store {
         let mut next = self.profile.clone();
         if !matches!(next.villages.get(slot), Some(Some(_))) {
             return Err(Failure::Slot);
+        }
+        if progress.settlements.iter().any(|s| !valid_name(&s.name)) {
+            return Err(Failure::Name);
         }
         if !progress.valid() {
             return Err(Failure::Write);
@@ -201,7 +306,7 @@ mod tests {
     fn villages_and_settings_survive_reopening() {
         let file = path("save");
         let mut store = Store::open(file.clone()).unwrap();
-        store.found(2, "  Łąka  ", None).unwrap();
+        store.found(2, "  Łąka  ", None, 0).unwrap();
         let settings = Settings {
             fullscreen: true,
             reduced: false,
@@ -214,8 +319,8 @@ mod tests {
             },
         };
         store.configure(settings).unwrap();
-        store.found(0, "Rzym", None).unwrap();
-        assert_eq!(store.found(2, "Las", None), Err(Failure::Slot));
+        store.found(0, "Rzym", None, 0).unwrap();
+        assert_eq!(store.found(2, "Las", None, 0), Err(Failure::Slot));
         assert_eq!(
             Store::open(file.clone()).unwrap().profile,
             Profile {
@@ -224,7 +329,7 @@ mod tests {
                 ..Profile::default()
             }
         );
-        store.found(2, "Las", Some("Łąka".into())).unwrap();
+        store.found(2, "Las", Some("Łąka".into()), 0).unwrap();
         assert_eq!(
             Store::open(file.clone()).unwrap().profile.villages[2].as_deref(),
             Some("Las")
@@ -237,20 +342,69 @@ mod tests {
         let file = path("progress");
         let mut store = Store::open(file.clone()).unwrap();
         let mut progress = Progress::default();
-        progress.levels[14] = 2;
-        progress.stock[3] += 10;
-        assert_eq!(store.save_progress(1, progress), Err(Failure::Slot));
-        store.found(1, "Las", None).unwrap();
-        store.save_progress(1, progress).unwrap();
-        store.found(0, "Las", None).unwrap();
-        let mut invalid = progress;
-        invalid.levels[0] = 0;
+        progress.capital.levels[14] = 2;
+        progress.capital.stock[3] += 10;
+        assert_eq!(store.save_progress(1, progress.clone()), Err(Failure::Slot));
+        store.found(1, "Las", None, 0).unwrap();
+        store.save_progress(1, progress.clone()).unwrap();
+        store.found(0, "Las", None, 0).unwrap();
+        let mut invalid = progress.clone();
+        invalid.capital.levels[0] = 0;
         assert_eq!(store.save_progress(1, invalid), Err(Failure::Write));
         let mut store = Store::open(file.clone()).unwrap();
         assert_eq!(store.profile.progress[0], Progress::default());
         assert_eq!(store.profile.progress[1], progress);
-        store.found(1, "Las", Some("Las".into())).unwrap();
+        store.found(1, "Las", Some("Las".into()), 0).unwrap();
         assert_eq!(store.profile.progress[1], Progress::default());
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn migrated_villages_keep_their_fields_and_gain_a_wall() {
+        let file = path("migration");
+        let old = serde_json::json!({
+            "stock": [940, 31, 2, 0],
+            "levels": [3,2,1,1,1,1,1,2,1,3,1,2,3,1,3]
+        });
+        let data = serde_json::json!({"version": 1, "profile": {
+            "villages": ["Las", null, null], "settings": Settings::default(),
+            "progress": [old,old,old]
+        }});
+        fs::write(&file, data.to_string()).unwrap();
+        let mut store = Store::open(file.clone()).unwrap();
+        let mut progress = store.profile.progress[0].clone();
+        assert_eq!(
+            progress.capital.levels,
+            [3, 2, 1, 1, 1, 1, 1, 2, 1, 3, 1, 2, 3, 1, 3, 1]
+        );
+        assert_eq!(progress.capital.stock, [940, 31, 2, 0]);
+        progress.settlements.push(Settlement {
+            name: "Gaj".into(),
+            village: Village::default(),
+        });
+        assert!(!progress.valid());
+        progress.capital.levels[1] = 25;
+        progress.capital.levels[7] = 20;
+        progress.capital.levels[15] = 20;
+        progress.capital.updated = 2000;
+        progress.capital.ready[0] = 2600;
+        progress.capital.remainder[0] = 123;
+        progress.settlements[0].name = "???".into();
+        assert_eq!(store.save_progress(0, progress.clone()), Err(Failure::Name));
+        progress.settlements[0].name = "Gaj".into();
+        for (index, max) in [(0, 20), (7, 10), (15, 15)] {
+            progress.settlements[0].village.levels[index] = max + 1;
+            assert_eq!(
+                store.save_progress(0, progress.clone()),
+                Err(Failure::Write)
+            );
+            progress.settlements[0].village.levels[index] = max;
+        }
+        store.save_progress(0, progress.clone()).unwrap();
+        assert_eq!(
+            Store::open(file.clone()).unwrap().profile.progress[0],
+            progress
+        );
         fs::remove_file(file).unwrap();
     }
 
@@ -280,10 +434,10 @@ mod tests {
     fn rejects_invalid_data_and_does_not_commit_a_failed_write() {
         let mut store = Store::open(path("absent").join("game.json")).unwrap();
         for name in [" ", "---", "a\nb", "<img>", "1234567890123456789012345"] {
-            assert_eq!(store.found(0, name, None), Err(Failure::Name));
+            assert_eq!(store.found(0, name, None, 0), Err(Failure::Name));
         }
-        assert_eq!(store.found(3, "Las", None), Err(Failure::Slot));
-        assert_eq!(store.found(0, "Las", None), Err(Failure::Write));
+        assert_eq!(store.found(3, "Las", None, 0), Err(Failure::Slot));
+        assert_eq!(store.found(0, "Las", None, 0), Err(Failure::Write));
         assert_eq!(store.profile, Profile::default());
     }
 

@@ -1,0 +1,11 @@
+{
+  "sites": ["hall", "villa", "granary", "market", "smithy", "temple", "warehouse", "wood", "wood", "iron", "iron", "clay", "clay", "grain", "grain", "wall"],
+  "limits": {
+    "capital": { "building": 25, "field": 20, "wall": 20 },
+    "settlement": { "building": 20, "field": 10, "wall": 15 }
+  },
+  "goods": ["wood", "clay", "iron", "grain"],
+  "stock": [80, 60, 40, 100],
+  "expansion": [5, 10],
+  "harvestInterval": 600
+}

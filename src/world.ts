@@ -1,41 +1,40 @@
 // Moduł łączy mapy osady i pól ze wspólnym paskiem zapasów i oknami rozbudowy.
-import { ArrowDownToLine, createElement, Hammer, Landmark, Wheat } from "lucide";
+import { ArrowDownToLine, ChevronDown, createElement, Crown, Flag, Hammer, Landmark, Tent, Wheat } from "lucide";
 import { button, node } from "./controls";
 import { words as t } from "./text";
 import settlement from "./settlement.webp";
 import fields from "./fields.webp";
 
-const goods = ["wood", "clay", "iron", "grain"] as const;
-type Good = typeof goods[number];
-type Place = keyof typeof t.places;
-export type Progress = { stock: number[]; levels: number[] };
+import { gameTime } from "./clock";
+import {
+  costs, develop, effect, expansion, funding, type Good, goods, harvest, isField, limits,
+  maximum, newSettlement, output, type Progress, produce, rank, rates, sites, storage, type Village,
+} from "./development";
+
 type Panel = (title: string, ...content: HTMLElement[]) => void;
 const mapWidth = 1672;
 const mapHeight = 941;
 
 // Indeks jest stały w zapisie. Współrzędne w pikselach ilustracji wyznaczają obszar i środek odznaki.
 type Area = [left: number, top: number, right: number, bottom: number, x: number, y: number, shape?: string];
-const sites: [Place, Area][] = [
-  ["hall", [615, 146, 1070, 575, 848, 535]],
-  ["villa", [335, 83, 636, 320, 485, 279]],
-  ["granary", [1050, 80, 1365, 314, 1206, 271]],
-  ["market", [172, 320, 495, 539, 334, 496]],
-  ["smithy", [1200, 312, 1532, 539, 1370, 498]],
-  ["temple", [333, 528, 580, 774, 459, 734]],
-  ["warehouse", [1060, 526, 1424, 773, 1232, 732]],
-  ["wood", [204, 185, 684, 465, 433, 421, "0 90%, 8% 50%, 46% 0, 100% 69%, 86% 100%"]],
-  ["wood", [446, 97, 834, 365, 652, 286, "0 30%, 37% 2%, 90% 0, 100% 34%, 96% 78%, 64% 100%"]],
-  ["iron", [832, 94, 1241, 368, 1031, 295, "0 0, 44% 4%, 100% 36%, 31% 100%, 0 78%"]],
-  ["iron", [977, 211, 1459, 475, 1253, 425, "0 65%, 57% 0, 91% 40%, 100% 88%, 44% 100%, 10% 94%"]],
-  ["clay", [980, 467, 1459, 704, 1254, 631, "0 30%, 10% 2%, 100% 0, 92% 51%, 68% 100%"]],
-  ["clay", [826, 546, 1281, 830, 1019, 770, "0 10%, 30% 0, 100% 61%, 62% 89%, 0 100%"]],
-  ["grain", [373, 546, 820, 830, 604, 765, "0 58%, 68% 0, 100% 10%, 100% 100%, 42% 88%"]],
-  ["grain", [209, 452, 671, 696, 370, 613, "0 0, 87% 8%, 100% 35%, 32% 100%, 6% 52%"]],
+const areas: Area[] = [
+  [615, 146, 1070, 575, 848, 535],
+  [335, 83, 636, 320, 485, 279],
+  [1050, 80, 1365, 314, 1206, 271],
+  [172, 320, 495, 539, 334, 496],
+  [1200, 312, 1532, 539, 1370, 498],
+  [333, 528, 580, 774, 459, 734],
+  [1060, 526, 1424, 773, 1232, 732],
+  [204, 185, 684, 465, 433, 421, "0 90%, 8% 50%, 46% 0, 100% 69%, 86% 100%"],
+  [446, 97, 834, 365, 652, 286, "0 30%, 37% 2%, 90% 0, 100% 34%, 96% 78%, 64% 100%"],
+  [832, 94, 1241, 368, 1031, 295, "0 0, 44% 4%, 100% 36%, 31% 100%, 0 78%"],
+  [977, 211, 1459, 475, 1253, 425, "0 65%, 57% 0, 91% 40%, 100% 88%, 44% 100%, 10% 94%"],
+  [980, 467, 1459, 704, 1254, 631, "0 30%, 10% 2%, 100% 0, 92% 51%, 68% 100%"],
+  [826, 546, 1281, 830, 1019, 770, "0 10%, 30% 0, 100% 61%, 62% 89%, 0 100%"],
+  [373, 546, 820, 830, 604, 765, "0 58%, 68% 0, 100% 10%, 100% 100%, 42% 88%"],
+  [209, 452, 671, 696, 370, 613, "0 0, 87% 8%, 100% 35%, 32% 100%, 6% 52%"],
+  [85, 314, 675, 885, 490, 833, "0 30%, 6% 0, 15% 0, 9% 29%, 13% 51%, 29% 69%, 62% 84%, 100% 89%, 100% 100%, 57% 94%, 21% 76%, 5% 55%"],
 ];
-
-function isField(place: Place): place is Good {
-  return Object.hasOwn(t.goods, place);
-}
 
 function amount(good: Good, value: number) {
   const item = node("span", "", "amount");
@@ -46,56 +45,84 @@ function amount(good: Good, value: number) {
   return item;
 }
 
-function inspect(index: number, progress: Progress, panel: Panel, save: (next: Progress) => void) {
-  const [place, [left, top, right, bottom]] = sites[index];
-  const { levels, stock } = progress;
-  const level = levels[index];
+function inspect(index: number, village: Village, capital: boolean, panel: Panel,
+  act: (action: "upgrade" | "gather") => void, visit: (index: number) => void, manage: () => void) {
+  const place = sites[index];
+  const level = village.levels[index];
+  const limit = maximum(place, capital);
+  const maxed = level >= limit;
   const field = isField(place);
   const portrait = node("div", "", field ? "portrait fields" : "portrait");
+  const [left, top, right, bottom] = place === "wall" ? [349, 729, 598, 927] : areas[index];
   const crop = Math.max(right - left, bottom - top);
   portrait.style.backgroundSize = `${mapWidth / crop * 100}% auto`;
   const x = (left + right - crop) * 50 / (mapWidth - crop);
   const y = (top + bottom - crop) * 50 / (mapHeight - crop);
   portrait.style.backgroundPosition = `${x}% ${y}%`;
-  const content: HTMLElement[] = [portrait, node("p", t.level(level), "rank")];
-  const maxed = level >= 3;
+
+  function benefit(n: number) {
+    if (isField(place)) return t.hourly(output(village, n));
+    const value = effect(place, n);
+    return place === "granary" || place === "warehouse" ? t.count(value) : t.percent(value);
+  }
+  const summary = node("div", "", "summary");
+  const details = node("div");
+  details.append(node("p", `${capital ? t.capital : t.settlement} · ${t.level(level)} / ${limit}`, "rank"),
+    node("p", t.effect[field ? "field" : place]),
+    node("strong", maxed ? benefit(level) : `${benefit(level)} → ${benefit(level + 1)}`));
+  summary.append(portrait, details);
+  const content: HTMLElement[] = [summary];
+  const refresh: (() => void)[] = [];
   if (field) {
-    const bonus = sites.reduce((sum, [kind], i) => sum + (isField(kind) ? 0 : levels[i] - 1), 0);
-    const yieldSize = level * 10 + bonus;
-    const gather = button(t.gather, ArrowDownToLine, () => {
-      const next = structuredClone(progress);
-      next.stock[goods.indexOf(place)] += yieldSize;
-      save(next);
-    }, "primary gather");
-    gather.append(amount(place, yieldSize));
-    gather.ariaLabel = `${t.gather} · ${t.goods[place]} +${yieldSize}`;
-    content.push(gather);
-  } else {
-    content.push(node("p", `${t.bonus} +${level - 1}${maxed ? "" : ` → +${level}`}`));
+    const space = node("p", "", "space");
+    const gather = button(t.gather, ArrowDownToLine, () => act("gather"));
+    content.push(space, gather);
+    refresh.push(() => {
+      const current = village.stock[goods.indexOf(place)];
+      const crop = harvest(village, index);
+      if (!crop) return;
+      space.textContent = t.space(current, storage(village, place));
+      const label = !crop.amount ? t.fullStock : crop.wait ? t.nextHarvest(t.duration(crop.wait))
+        : `${t.gather} · ${t.goods[place]} +${t.count(crop.amount)}`;
+      gather.disabled = !crop.amount || !!crop.wait;
+      gather.ariaLabel = label;
+      const caption = gather.querySelector("span");
+      if (caption) caption.textContent = label;
+    });
   }
   if (maxed) {
-    content.push(node("p", t.maximum));
+    content.push(node("p", t.maximum, "rank"));
   } else {
-    const costs = [20, 15, 10, 25].map(value => value * level);
+    const price = costs(village, place, level + 1);
     const row = node("div", "", "costs");
-    row.setAttribute("role", "group");
-    row.ariaLabel = t.cost;
-    goods.forEach((good, i) => {
-      const cost = amount(good, costs[i]);
-      if (stock[i] < costs[i]) cost.classList.add("error");
-      row.append(cost);
+    const items = goods.map((good, i) => amount(good, price[i]));
+    row.append(...items);
+    const upgrade = button(t.upgrade, Hammer, () => act("upgrade"), "primary");
+    content.push(node("p", `${t.cost} · ${t.level(level + 1)}`, "cost-title"), row, upgrade);
+    const { required } = funding(village, price);
+    const hint = required
+      ? button(t.needSpace(t.places[required]), Landmark, () => visit(sites.indexOf(required)))
+      : node("p", "", "space");
+    content.push(hint);
+    refresh.push(() => {
+      items.forEach((item, i) => {
+        item.classList.toggle("error", village.stock[i] < price[i]);
+      });
+      const { wait } = funding(village, price);
+      upgrade.disabled = wait > 0;
+      hint.hidden = !wait;
+      if (!required && wait) hint.textContent = t.available(t.duration(wait));
     });
-    const upgrade = button(t.upgrade, Hammer, () => {
-      const next = structuredClone(progress);
-      next.stock = stock.map((value, i) => value - costs[i]);
-      next.levels[index]++;
-      save(next);
-    }, field ? "" : "primary");
-    upgrade.disabled = costs.some((cost, i) => stock[i] < cost);
-    content.push(row, upgrade);
-    if (upgrade.disabled) content.push(node("p", t.shortage, "error"));
   }
+  if (place === "villa" && capital) content.push(button(t.settlements, Tent, manage));
+  const update = () => { for (const fn of refresh) fn(); };
+  update();
   panel(t.places[place], ...content);
+  return () => {
+    if (!summary.closest("dialog[open]")) return false;
+    update();
+    return true;
+  };
 }
 
 function marker(area: Area, label: string, action: () => void) {
@@ -130,15 +157,18 @@ function scene(url: string) {
   return layer;
 }
 
-export function createWorld(name: string, panel: Panel, save: (next: Progress) => void) {
+export function createWorld(name: string, panel: Panel, close: () => void, save: (next: Progress) => void) {
   const root = node("div", "", "world");
   const village = scene(settlement);
   const countryside = scene(fields);
   const bar = node("header");
-  const title = node("div", name, "village-name");
+  const title = button(t.settlements, ChevronDown, manage, "village-name");
+  const caption = node("span");
+  const role = node("small");
+  title.replaceChildren(caption, role, ...title.querySelectorAll("svg"));
   const tools = node("div", "", "tools");
   const stock = node("div", "", "stock");
-  stock.setAttribute("aria-live", "polite");
+
   const home = button(t.themes.village, Landmark, () => switchTo(false), "route");
   const outside = button(t.fields, Wheat, () => switchTo(true), "route");
   bar.append(title, home, outside, stock, tools);
@@ -146,8 +176,11 @@ export function createWorld(name: string, panel: Panel, save: (next: Progress) =
 
   let progress: Progress;
   let onFields = false;
-  const markers = sites.map(([place, area], index) => {
-    const site = marker(area, t.places[place], () => inspect(index, progress, panel, save));
+  let selected = 0;
+  let active: Village;
+  let refresh: (() => boolean) | undefined;
+  const markers = sites.map((place, index) => {
+    const site = marker(areas[index], t.places[place], () => visit(index));
     (isField(place) ? countryside : village).append(site.target);
     return site;
   });
@@ -170,30 +203,107 @@ export function createWorld(name: string, panel: Panel, save: (next: Progress) =
     countryside.inert = !onFields;
   }
 
+  function visit(index: number) {
+    tick();
+    refresh = inspect(index, active, selected === 0, panel, action => {
+      tick();
+      const next = structuredClone(progress);
+      if (develop(next.settlements[selected - 1] ?? next, selected === 0, index, action)) save(next);
+    }, visit, manage);
+  }
+
+  function manage() {
+    const entries: HTMLElement[] = [name, ...progress.settlements.map(s => s.name)].map((label, i) => {
+      const entry = button(label, i ? Tent : Crown, () => {
+        select(i);
+        close();
+      }, selected === i ? "primary" : "");
+      const { building, field, wall } = i ? limits.settlement : limits.capital;
+      const line = node("div");
+      line.append(entry, node("p", t.limits(building, field, wall), "limits"));
+      return line;
+    });
+    const requirement = expansion[progress.settlements.length];
+    if (requirement && rank(progress, "villa") >= requirement) {
+      entries.push(button(t.newSettlement, Flag, found));
+    } else if (requirement) {
+      entries.push(node("p", t.expansion(requirement)));
+    }
+    panel(t.settlements, ...entries);
+  }
+
+  function found() {
+    const form = node("form");
+    const label = node("label", t.name);
+    const input = node("input");
+    input.maxLength = 24;
+    input.required = true;
+    label.append(input);
+    const submit = button(t.found, Flag, () => {}, "primary");
+    submit.type = "submit";
+    form.append(label, submit, button(t.back, null, manage));
+    form.onsubmit = event => {
+      event.preventDefault();
+      const next = structuredClone(progress);
+      next.settlements.push(newSettlement(input.value.trim(), gameTime()));
+      save(next);
+    };
+    panel(t.newSettlement, form);
+  }
+
+  function paintStock(reward = false) {
+    const income = rates(active);
+    goods.forEach((good, i) => {
+      const value = active.stock[i];
+      const full = value >= storage(active, good);
+      const old = stock.children[i];
+      const changed = old?.querySelector("b")?.textContent !== t.count(value);
+      const rate = full ? t.fullStock : t.hourly(income[i]);
+      if (!changed && old.querySelector("small")?.textContent === rate) return;
+      const item = amount(good, value);
+      item.append(node("small", rate));
+      if (old) old.replaceWith(item);
+      else stock.append(item);
+      if (reward && changed) highlight(item);
+    });
+  }
+
+  function tick() {
+    produce(active, gameTime());
+    paintStock();
+    if (refresh && !refresh()) refresh = undefined;
+  }
+
+  function select(index: number) {
+    const previous = active;
+    const same = previous && selected === index;
+    selected = index;
+    active = progress.settlements[index - 1] ?? progress;
+    caption.textContent = progress.settlements[index - 1]?.name ?? name;
+    role.textContent = index ? t.settlement : t.capital;
+    title.ariaLabel = `${t.settlements} · ${role.textContent} · ${caption.textContent}`;
+    produce(active, gameTime());
+    paintStock(same);
+    markers.forEach(({ target, medal }, i) => {
+      const level = active.levels[i];
+      const limit = maximum(sites[i], !index);
+      target.ariaLabel = `${t.places[sites[i]]} · ${t.level(level)}`;
+      medal.textContent = t.count(level);
+      if (same && previous.levels[i] !== level) highlight(medal);
+      target.classList.toggle("advanced", level > 1);
+      target.classList.toggle("complete", level === limit);
+    });
+  }
+
   function update(next: Progress, scenic: boolean, buttons: HTMLButtonElement[]) {
-    const previous = progress;
-    progress = next;
+    const added = progress && next.settlements.length > progress.settlements.length;
+    progress = structuredClone(next);
     root.classList.toggle("scenic", scenic);
     switchTo(onFields);
     if (scenic) village.inert = countryside.inert = true;
     tools.replaceChildren(...buttons);
-    goods.forEach((good, i) => {
-      const value = progress.stock[i];
-      if (!previous) stock.append(amount(good, value));
-      else if (previous.stock[i] !== value) {
-        const item = amount(good, value);
-        highlight(item);
-        stock.children[i].replaceWith(item);
-      }
-    });
-    markers.forEach(({ target, medal }, i) => {
-      const level = progress.levels[i];
-      if (previous?.levels[i] === level) return;
-      target.ariaLabel = `${t.places[sites[i][0]]} · ${t.level(level)}`;
-      medal.textContent = t.count(level);
-      if (previous) highlight(medal);
-      target.classList.toggle("advanced", level > 1);
-    });
+    select(added ? progress.settlements.length : selected);
   }
-  return { root, update };
+  const timer = window.setInterval(tick, 1000);
+  return { root, update, dispose: () => window.clearInterval(timer) };
 }

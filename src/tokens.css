@@ -30,7 +30,8 @@
   --action: linear-gradient(#287568, var(--teal) 65%, #0c4038);
   --title: linear-gradient(#ae5329 8%, #842e18 56%, #632615 85%);
   --mist: radial-gradient(ellipse closest-side, #fff4d9e0, #ffecd500);
-  --body: 600 clamp(18px, 2.45vh, 30px)/1.2 Alegreya, Georgia, serif;
+  --reading: Alegreya, Georgia, serif;
+  --body: 600 clamp(18px, 2.45vh, 30px)/1.2 var(--reading);
   --display: Cinzel, Georgia, serif;
   --unit: min(1vw, 1.8vh);
   --step: clamp(12px, 1.8vh, 24px);

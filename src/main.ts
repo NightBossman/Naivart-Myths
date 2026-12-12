@@ -5,7 +5,9 @@ import {
   Info, Maximize, Minimize, Play, Settings, Tent, Volume2, X,
 } from "lucide";
 import { busy, button, node } from "./controls";
-import { createWorld, type Progress } from "./world";
+import { createWorld } from "./world";
+import { type Progress, produce } from "./development";
+import { gameTime } from "./clock";
 import { type Mix, type Theme, play, setMix, setTheme, wake } from "./audio/player";
 import { APP_NAME, words as t } from "./text";
 import { version } from "../package.json";
@@ -51,7 +53,7 @@ function panel(title: string, ...content: HTMLElement[]) {
   dialog.replaceChildren(heading, ...content, button(t.close, X, close, "round"));
   dialog.classList.toggle("inspection", !!dialog.querySelector(".portrait"));
   if (!dialog.open) dialog.showModal();
-  const first = dialog.querySelector<HTMLElement>("input, button, summary");
+  const first = dialog.querySelector<HTMLElement>("input, button:enabled, summary");
   (first?.matches('input[type="checkbox"]') ? heading : first)?.focus();
 }
 
@@ -109,7 +111,7 @@ function nameVillage(slot: number, previous: string | null) {
       fail("name");
       return;
     }
-    void commit("found", { slot, previous, name: input.value }, () => {
+    void commit("found", { slot, previous, name: input.value, updated: gameTime() }, () => {
       activeSlot = slot;
       play("found");
     });
@@ -123,10 +125,19 @@ function slots(create: boolean) {
     return button(name ?? t.empty(slot + 1), name ? Tent : Flag, () => {
       if (create) nameVillage(slot, name);
       else {
-        activeSlot = slot;
-        play("load");
-        close();
-        render();
+        const enter = () => {
+          activeSlot = slot;
+          play("load");
+        };
+        const progress = structuredClone(profile.progress[slot]);
+        if (!progress.updated) {
+          produce(progress, gameTime());
+          void commit("save_progress", { slot, progress }, enter);
+        } else {
+          enter();
+          close();
+          render();
+        }
       }
     });
   });
@@ -236,6 +247,7 @@ function toggleScenery() {
 function back() {
   scenic = false;
   activeSlot = null;
+  world?.dispose();
   world = undefined;
   render();
 }
@@ -252,7 +264,7 @@ function render() {
     const name = profile.villages[slot];
     if (!name) return;
     if (!world) {
-      world = createWorld(name, panel, progress => void commit("save_progress", { slot, progress }));
+      world = createWorld(name, panel, close, progress => void commit("save_progress", { slot, progress }));
       main.replaceChildren(world.root);
     }
     world.update(profile.progress[slot], scenic, [

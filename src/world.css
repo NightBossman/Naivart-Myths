@@ -33,14 +33,29 @@
   font-size: clamp(16px, calc(1.43 * var(--unit)), 36px);
   transition: transform var(--speed);
 }
-.village-name {
+.world .village-name {
   flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  text-align: left;
+  padding: 0 0 0 var(--hud);
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--paper);
+  text-shadow: inherit;
+  position: static;
+  transform: none;
+}
+.village-name span {
+  max-width: none;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding-left: var(--hud);
-  color: var(--paper);
 }
+.world .village-name svg { position: static; grid-area: 1 / 2 / span 2; color: var(--gold); }
+.village-name small, .stock small { font-size: .73em; color: var(--gold); }
 .village-name::before {
   content: "";
   position: absolute;
@@ -85,7 +100,7 @@
   padding-inline: var(--step);
   margin-inline: auto;
   justify-content: space-evenly;
-  flex: 1.65;
+  flex: 2;
   border-inline: 1px solid var(--copper);
 }
 .amount {
@@ -105,6 +120,13 @@
   background: url("./goods.svg") 0 center / 400% auto no-repeat;
   filter: drop-shadow(0 2px 1px var(--shade));
 }
+.stock .amount {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 .28em;
+}
+.stock .amount i { grid-row: span 2; }
+.stock small { font-family: var(--reading); }
 .amount .clay { background-position: 33.333% center; }
 .amount .iron { background-position: 66.667% center; }
 .amount .grain { background-position: 100% center; }
@@ -173,6 +195,7 @@
 }
 .site strong::after { left: auto; right: -9%; }
 .site.advanced strong { background: var(--banner); }
+.site.complete strong { background: var(--rim); color: var(--walnut); text-shadow: none; }
 .site.passage strong { background: var(--action); color: var(--gold); }
 .site.passage svg { position: static; width: 58%; height: 58%; }
 .site em {
@@ -208,7 +231,8 @@
 }
 .inspection h2, .inspection .rank { color: var(--gold); }
 .inspection .portrait {
-  width: min(16vh, 7em);
+  width: min(14vh, 6em);
+  flex: none;
   aspect-ratio: 1;
   margin-inline: auto;
   border-radius: 50%;
@@ -217,21 +241,42 @@
   background-image: url("./settlement.webp");
 }
 .inspection .fields { background-image: url("./fields.webp"); }
-.inspection .costs { justify-content: space-evenly; }
+.inspection .summary {
+  display: flex;
+  align-items: center;
+  gap: var(--step);
+}
+.summary > :last-child { flex: 1; }
+.inspection .summary strong { display: block; color: var(--gold); margin-top: var(--small); }
+.summary .rank { margin-bottom: var(--small); }
+.inspection .cost-title {
+  border-top: 1px solid var(--copper);
+  padding-top: var(--small);
+  color: var(--gold);
+}
+.inspection .costs { justify-content: space-around; flex-wrap: wrap; gap: var(--small); }
+.inspection .amount { display: grid; justify-items: center; }
+.inspection .space, .limits { font-size: .84em; }
+.limits { margin-top: var(--small); }
 .inspection .error { color: var(--gold); text-decoration: underline; }
 dialog.inspection button { border-radius: 3px; color: var(--ink); }
 .inspection button.primary { color: var(--ivory); }
 .inspection button.round { border-radius: 50%; }
-.inspection .gather { gap: var(--step); }
+.inspection button[hidden] { display: none; }
 .inspection button:disabled { filter: brightness(.68); transform: none; cursor: inherit; }
 @media (max-width: 1000px) {
   .world header, .stock, .tools { gap: calc(.6 * var(--small)); }
   .world .route, .stock { padding-inline: var(--small); }
   .stock .amount { font-size: var(--counter-size); }
 }
+@media (max-width: 1060px) {
+  .world .route span { display: none; }
+  .world .route { width: calc(.8 * var(--hud)); padding: 0; }
+  .stock .amount i { width: 1.4em; height: 1.4em; }
+}
 @media (max-width: 760px) {
-  .world .route span, .village-name { display: none; }
-  .world .route { width: calc(.8 * var(--hud)); }
+  .village-name :is(span, small), .village-name::before { display: none; }
+  .world .village-name { padding: 0; flex: none; }
   .amount i { width: 1.4em; height: 1.4em; }
   .scene { top: var(--hud); }
 }

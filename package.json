@@ -7,7 +7,7 @@
     "check": "tsc --noEmit && biome lint src",
     "build": "vite build --base ./",
     "portable": "npm run build && cargo build --manifest-path src-tauri/Cargo.toml --release --locked && node scripts/portable.mjs",
-    "test": "cargo test --manifest-path src-tauri/Cargo.toml --release --locked",
+    "test": "node --test scripts/development.test.mjs && cargo test --manifest-path src-tauri/Cargo.toml --release --locked",
     "preview": "vite preview --port 5174 --strictPort"
   },
   "dependencies": {
