@@ -1,0 +1,12 @@
+# Pomija wyniki budowania i lokalnych prób.
+node_modules/
+dist/
+target/
+gen/
+output/
+.playwright-cli/
+*.log
+*.exe
+*.pdb
+Naivart-Myths.json*
+.env*

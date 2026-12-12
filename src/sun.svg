@@ -1,0 +1,21 @@
+<!-- Słońce z proporca jest godłem gry. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Słońce</title>
+  <defs>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#ffe38b"/>
+      <stop offset="1" stop-color="#d78a28"/>
+    </linearGradient>
+    <path id="ray" d="M58 37 Q63 32 64 3 Q65 32 70 37 Q64 35 58 37Z"/>
+    <g id="pair">
+      <use href="#ray"/>
+      <use href="#ray" transform="rotate(15 64 64) translate(12.8 12.8) scale(.8)"/>
+    </g>
+    <g id="quarter"><use href="#pair"/><use href="#pair" transform="rotate(30 64 64)"/><use href="#pair" transform="rotate(60 64 64)"/></g>
+  </defs>
+  <g fill="url(#gold)" stroke="#a95725" stroke-width="1.5" stroke-linejoin="round">
+    <use href="#quarter"/><use href="#quarter" transform="rotate(90 64 64)"/><use href="#quarter" transform="rotate(180 64 64)"/><use href="#quarter" transform="rotate(270 64 64)"/>
+    <circle cx="64" cy="64" r="25"/>
+    <circle cx="64" cy="64" r="20" stroke="#fff1b1"/>
+  </g>
+</svg>

@@ -1,0 +1,16 @@
+<!-- Gałązki oliwne otaczają godło na ekranie tytułowym. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 100">
+  <title>Gałązki oliwne</title>
+  <defs>
+    <linearGradient id="olive" x2="0.2" y2="1">
+      <stop stop-color="#b9a243"/><stop offset="1" stop-color="#706d30"/>
+    </linearGradient>
+    <g id="twig" fill="url(#olive)">
+      <path d="M153 87Q79 94 32 37Q83 90 153 84Z"/>
+      <path d="M45 51Q24 47 15 21Q34 25 45 51M59 60Q40 44 45 23Q59 34 59 60M79 72Q57 54 68 36Q80 49 79 72M102 80Q80 68 88 51Q101 62 102 80M126 85Q109 78 107 65Q125 72 126 85"/>
+      <path d="M54 59Q34 46 7 55Q29 68 54 59M73 71Q50 62 27 75Q52 83 73 71M96 80Q71 74 53 89Q74 94 96 80M123 86Q101 82 84 96Q106 99 123 86"/>
+      <g fill="#ad6424"><circle cx="49" cy="68" r="3"/><circle cx="71" cy="83" r="3"/><circle cx="83" cy="54" r="3"/><circle cx="103" cy="63" r="2.5"/><circle cx="39" cy="47" r="3"/></g>
+    </g>
+  </defs>
+  <use href="#twig"/><use href="#twig" transform="translate(320) scale(-1 1)"/>
+</svg>
