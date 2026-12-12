@@ -6,11 +6,22 @@ const base = {
   granary: [35, 25, 10, 15], market: [40, 20, 25, 30],
   smithy: [25, 40, 40, 20], temple: [30, 45, 20, 35],
   warehouse: [40, 30, 15, 10], wall: [30, 55, 25, 15],
+  rallyPoint: [110, 160, 90, 70], academy: [220, 160, 90, 40],
+  barracks: [210, 140, 260, 120], stable: [260, 140, 220, 100],
+  greatBarracks: [630, 420, 780, 360], greatStable: [780, 420, 660, 300],
   wood: [10, 35, 20, 25], clay: [35, 10, 15, 30],
   iron: [30, 35, 10, 35], grain: [25, 30, 15, 10],
 };
 export type Place = keyof typeof base;
 export type Good = "wood" | "clay" | "iron" | "grain";
+type Military = keyof typeof rules.military;
+type Building = Exclude<Place, Good>;
+const training = {
+  barracks: { unitType: "infantry", costMultiplier: 1 },
+  stable: { unitType: "cavalry", costMultiplier: 1 },
+  greatBarracks: { unitType: "infantry", costMultiplier: 3 },
+  greatStable: { unitType: "cavalry", costMultiplier: 3 },
+} as const;
 export const goods = rules.goods as Good[];
 export const sites = rules.sites as Place[];
 export const { expansion, limits } = rules;
@@ -27,6 +38,39 @@ export function isField(place: Place): place is Good {
   return rules.goods.includes(place);
 }
 
+export function isMilitary(place: Place): place is Military {
+  return Object.hasOwn(rules.military, place);
+}
+
+export function requirements(village: Village, place: Place) {
+  if (!isMilitary(place)) return [];
+  return Object.entries(rules.military[place]).map(([key, required]) => {
+    const building = key as Building;
+    const current = rank(village, building);
+    return { building, current, required, met: current >= required };
+  });
+}
+
+// Każda kolejka należy do jednego budynku w danej osadzie. Parametry dotyczą nowych zleceń.
+export function trainingQueue(place: Place, level: number) {
+  if (!Object.hasOwn(training, place) || !level) return;
+  const queue = place as keyof typeof training;
+  return {
+    queue, ...training[queue],
+    timeMultiplier: 0.9 ** (level - 1),
+  };
+}
+
+export function trainingQuote(village: Village, place: keyof typeof training, seconds: number, price: number[]) {
+  const line = trainingQueue(place, rank(village, place));
+  if (!line) return;
+  return {
+    queue: line.queue, unitType: line.unitType,
+    seconds: Math.max(1, Math.round(seconds * line.timeMultiplier)),
+    price: price.map(value => value * line.costMultiplier),
+  };
+}
+
 const fields = sites.filter(isField);
 const firstField = sites.findIndex(isField);
 const hour = 3600;
@@ -36,12 +80,14 @@ export const { harvestInterval } = rules;
 
 export function newSettlement(name: string, now: number) {
   return {
-    name, updated: now, levels: sites.map(() => 1), stock: [...rules.stock],
+    name, updated: now, levels: sites.map(place => isMilitary(place) ? 0 : 1), stock: [...rules.stock],
     remainder: goods.map(() => 0), ready: fields.map(() => 0),
   };
 }
 
 export function maximum(place: Place, capital: boolean) {
+  if (capital && rules.outsideCapital.includes(place)) return 0;
+  if (isMilitary(place)) return rules.militaryLimit;
   const group = capital ? limits.capital : limits.settlement;
   return group[place === "wall" ? "wall" : isField(place) ? "field" : "building"];
 }
@@ -58,13 +104,13 @@ export function storage(village: Village, good: Good) {
   return capacity(rank(village, good === "grain" ? "granary" : "warehouse"));
 }
 
-export function effect(place: Exclude<Place, Good>, level: number) {
+export function effect(place: Exclude<Building, Military>, level: number) {
   if (place === "wall") return 80 + level;
   if (place === "warehouse" || place === "granary") return capacity(level);
   return (level - 1) * (place === "temple" ? 4 : 1);
 }
 
-function percentage(village: Village, place: Exclude<Place, Good>) {
+function percentage(village: Village, place: Exclude<Building, Military>) {
   return effect(place, rank(village, place)) / 100;
 }
 
@@ -144,11 +190,13 @@ export function harvest(village: Village, index: number) {
 
 export function costs(village: Village, place: Place, target: number) {
   const growth = isField(place) ? 1.55 : place === "wall" ? 1.43 : 1.35;
-  const common = (1 - percentage(village, "hall")) * growth ** (target - 2);
+  const military = isMilitary(place);
+  const factor = military ? 1.28 ** (target - 1) : growth ** (target - 2);
   return base[place].map((price, i) => {
     const specialist = goods[i] === "iron" ? "smithy" : goods[i] === "grain" ? "market" : null;
     const discount = specialist ? percentage(village, specialist) : 0;
-    return Math.round(price * common * (1 - discount));
+    const amount = military ? 5 * Math.round(price * factor / 5) : price * factor;
+    return Math.round(amount * (1 - percentage(village, "hall")) * (1 - discount));
   });
 }
 
@@ -176,7 +224,7 @@ export function develop(village: Village, capital: boolean, index: number, actio
     village.stock[goods.indexOf(place)] += crop.amount;
     village.ready[index - firstField] = village.updated + harvestInterval;
   } else {
-    if (level >= maximum(place, capital)) return false;
+    if (level >= maximum(place, capital) || requirements(village, place).some(r => !r.met)) return false;
     const price = costs(village, place, level + 1);
     if (price.some((value, i) => village.stock[i] < value)) return false;
     village.stock = village.stock.map((value, i) => value - price[i]);

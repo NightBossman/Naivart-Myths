@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   costs, develop, funding, goods, harvestInterval, maximum, newSettlement, produce,
-  advance, harvest, rates, reportAfter, resume, sites, storage,
+  advance, harvest, rates, reportAfter, resume, sites, storage, requirements, trainingQueue, trainingQuote, rank,
 } from "../src/development.ts";
 import { gameTime } from "../src/clock.ts";
 
@@ -127,6 +127,77 @@ test("Mur chroni wyłącznie nowe dostawy, a każde pole ma osobny czas zbioru",
   assert.equal(develop(town, true, 7, "gather"), true);
 });
 
+test("Osada sprawdza każdy warunek budowy przed wydaniem surowców", () => {
+  const town = newSettlement("Las", 100);
+  town.stock.fill(75000);
+  const set = (name, level) => { town.levels[sites.indexOf(name)] = level; };
+  function attempt(place, allowed, capital = false) {
+    const snapshot = structuredClone(town);
+    assert.equal(develop(town, capital, sites.indexOf(place), "upgrade"), allowed, place);
+    if (!allowed) assert.deepEqual(town, snapshot);
+  }
+  assert.deepEqual(costs(town, "barracks", 1), [210, 140, 260, 120]);
+  assert.deepEqual(costs(town, "greatStable", 2), [1000, 540, 845, 385]);
+  attempt("rallyPoint", true);
+  set("hall", 2);
+  attempt("barracks", false);
+  set("hall", 3);
+  set("rallyPoint", 0);
+  attempt("barracks", false);
+  attempt("rallyPoint", true);
+  attempt("barracks", true);
+  attempt("barracks", true);
+  attempt("academy", false);
+  attempt("barracks", true);
+  attempt("academy", true);
+  set("smithy", 3);
+  set("academy", 4);
+  attempt("stable", false);
+  attempt("academy", true);
+  set("smithy", 2);
+  attempt("stable", false);
+  set("smithy", 3);
+  attempt("stable", true);
+  for (const [normal, great] of [["barracks", "greatBarracks"], ["stable", "greatStable"]]) {
+    set(normal, 19);
+    attempt(great, false);
+    set(normal, 20);
+    attempt(great, false, true);
+    attempt(great, true);
+    assert.equal(rank(town, normal), 20);
+    assert.equal(rank(town, great), 1);
+  }
+});
+
+test("Kolejki są niezależne, a poziom skraca czas kolejnego szkolenia", () => {
+  const queues = new Set();
+  for (const [place, type, cost] of [
+    ["barracks", "infantry", 1], ["stable", "cavalry", 1],
+    ["greatBarracks", "infantry", 3], ["greatStable", "cavalry", 3],
+  ]) {
+    assert.equal(trainingQueue(place, 0), undefined);
+    const line = trainingQueue(place, 1);
+    queues.add(line.queue);
+    assert.equal(line.unitType, type);
+    assert.equal(line.costMultiplier, cost);
+    assert.equal(line.timeMultiplier, 1);
+    assert.equal(trainingQueue(place, 2).timeMultiplier, 0.9);
+    assert.equal(trainingQueue(place, 20).timeMultiplier.toFixed(3), "0.135");
+  }
+  assert.equal(queues.size, 4);
+  assert.equal(trainingQueue("academy", 5), undefined);
+  const town = newSettlement("Las", 0);
+  const price = [10, 20, 15, 5];
+  assert.equal(trainingQuote(town, "greatStable", 100, price), undefined);
+  town.levels[sites.indexOf("greatStable")] = 2;
+  const before = structuredClone(town);
+  const quote = trainingQuote(town, "greatStable", 100, price);
+  assert.deepEqual(town, before);
+  town.levels[sites.indexOf("greatStable")]++;
+  assert.deepEqual(quote, { queue: "greatStable", unitType: "cavalry", seconds: 90, price: [30, 60, 45, 15] });
+  assert.equal(trainingQuote(town, "greatStable", 100, price).seconds, 81);
+});
+
 for (const capital of [true, false]) {
   const kind = capital ? "Stolica" : "Osada";
   test(`${kind} osiąga każdy limit bez pomocy z zewnątrz`, () => {
@@ -137,6 +208,7 @@ for (const capital of [true, false]) {
       const offers = sites.flatMap((place, i) => {
         const level = town.levels[i];
         if (level >= maximum(place, capital)) return [];
+        if (requirements(town, place).some(r => !r.met)) return [];
         const price = costs(town, place, level + 1);
         if (level > 1) {
           const last = costs(town, place, level);
@@ -160,7 +232,7 @@ for (const capital of [true, false]) {
       if (town.updated <= 3601) firstHour++;
       steps++;
     }
-    assert.equal(steps, capital ? 339 : 219);
+    assert.equal(steps, capital ? 419 : 339);
     assert.ok(firstHour >= 5 && firstHour < steps / 4);
     const hours = (town.updated - 1) / 3600;
     assert.ok(hours > 24 && hours < 24 * 90);

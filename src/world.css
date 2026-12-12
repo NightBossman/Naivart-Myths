@@ -10,11 +10,11 @@
 .scene {
   position: absolute;
   inset: 0;
+  opacity: 0;
   transition: opacity var(--slow);
 }
 .scene img { width: 100%; height: 100%; display: block; }
-.scene:nth-child(2) { opacity: 0; }
-.outside .scene:nth-child(2) { opacity: 1; }
+.scene.active { opacity: 1; }
 .scene[inert] { pointer-events: none; }
 .world header {
   position: absolute;
@@ -198,8 +198,8 @@
 .site strong::after { left: auto; right: -9%; }
 .site.advanced strong { background: var(--banner); }
 .site.complete strong { background: var(--rim); color: var(--walnut); text-shadow: none; }
-.site.passage strong { background: var(--action); color: var(--gold); }
-.site.passage svg { position: static; width: 58%; height: 58%; }
+.site:is(.passage, .available) strong { background: var(--action); color: var(--gold); }
+.world .site svg { position: static; width: 58%; height: 58%; }
 .site em {
   position: absolute;
   bottom: 116%;
@@ -218,6 +218,16 @@
 }
 .site:is(:hover, :focus-visible) b { z-index: 1; }
 .site:is(:hover, :focus-visible) em { opacity: 1; transform: translate(-50%, 0); }
+@media (min-width: 760px) {
+  .military-site em {
+    bottom: auto;
+    top: 108%;
+    opacity: 1;
+    transform: translate(-50%, 0);
+    font-size: calc(1.3 * var(--unit));
+    border-radius: 4px;
+  }
+}
 .site:is(:hover, :focus-visible) strong { transform: scale(1.16); filter: brightness(1.25); }
 .site:active strong { transform: scale(.92); }
 .scenic .site { opacity: 0; }
@@ -243,6 +253,8 @@
   background-image: url("./settlement.webp");
 }
 .inspection .fields { background-image: url("./fields.webp"); }
+.inspection .military { background-image: url("./military.webp"); }
+.requirements { display: grid; gap: var(--small); font-size: .86em; }
 .inspection .summary {
   display: flex;
   align-items: center;
@@ -303,7 +315,7 @@ dialog.inspection button { border-radius: 3px; color: var(--ink); }
   .world .route, .stock { padding-inline: var(--small); }
   .stock .amount { font-size: var(--counter-size); }
 }
-@media (max-width: 1060px) {
+@media (max-width: 1210px) {
   .world .route span { display: none; }
   .world .route { width: calc(.8 * var(--hud)); padding: 0; }
   .stock .amount i { width: 1.4em; height: 1.4em; }

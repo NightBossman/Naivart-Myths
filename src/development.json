@@ -1,5 +1,16 @@
 {
-  "sites": ["hall", "villa", "granary", "market", "smithy", "temple", "warehouse", "wood", "wood", "iron", "iron", "clay", "clay", "grain", "grain", "wall"],
+  "sites": ["hall", "villa", "granary", "market", "smithy", "temple", "warehouse", "wood", "wood", "iron", "iron", "clay", "clay", "grain", "grain", "wall",
+    "rallyPoint", "barracks", "academy", "stable", "greatBarracks", "greatStable"],
+  "militaryLimit": 20,
+  "military": {
+    "rallyPoint": {},
+    "barracks": { "hall": 3, "rallyPoint": 1 },
+    "academy": { "hall": 3, "barracks": 3 },
+    "stable": { "academy": 5, "smithy": 3 },
+    "greatBarracks": { "barracks": 20 },
+    "greatStable": { "stable": 20 }
+  },
+  "outsideCapital": ["greatBarracks", "greatStable"],
   "limits": {
     "capital": { "building": 25, "field": 20, "wall": 20 },
     "settlement": { "building": 20, "field": 10, "wall": 15 }

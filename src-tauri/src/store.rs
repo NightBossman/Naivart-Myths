@@ -1,11 +1,13 @@
 // Moduł przechowuje osady i ustawienia obok przenośnego programu.
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
 const MAX_TIME: u64 = 253_402_300_799;
+const SITE_COUNT: usize = 22;
 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Mix {
@@ -55,7 +57,12 @@ struct Roles {
 struct Rules {
     stock: [u32; 4],
     goods: [String; 4],
-    sites: [String; 16],
+    sites: [String; SITE_COUNT],
+    military: HashMap<String, HashMap<String, u8>>,
+    #[serde(rename = "militaryLimit")]
+    military_limit: u8,
+    #[serde(rename = "outsideCapital")]
+    outside_capital: Vec<String>,
     limits: Roles,
     expansion: Vec<u8>,
     #[serde(rename = "harvestInterval")]
@@ -67,10 +74,13 @@ static RULES: LazyLock<Rules> = LazyLock::new(|| {
         .expect("Błędna konfiguracja rozwoju osad")
 });
 
-fn levels<'de, D: serde::Deserializer<'de>>(data: D) -> Result<[u8; 16], D::Error> {
+fn levels<'de, D: serde::Deserializer<'de>>(data: D) -> Result<[u8; SITE_COUNT], D::Error> {
     let mut values = Vec::<u8>::deserialize(data)?;
     if values.len() == 15 {
         values.push(1);
+    }
+    if values.len() == 16 {
+        values.resize(SITE_COUNT, 0);
     }
     values
         .try_into()
@@ -81,7 +91,7 @@ fn levels<'de, D: serde::Deserializer<'de>>(data: D) -> Result<[u8; 16], D::Erro
 struct Village {
     stock: [u32; 4],
     #[serde(deserialize_with = "levels")]
-    levels: [u8; 16],
+    levels: [u8; SITE_COUNT],
     #[serde(default)]
     updated: u64,
     #[serde(default)]
@@ -94,7 +104,10 @@ impl Default for Village {
     fn default() -> Self {
         Self {
             stock: RULES.stock,
-            levels: [1; 16],
+            levels: RULES
+                .sites
+                .each_ref()
+                .map(|p| u8::from(!RULES.military.contains_key(p))),
             updated: 0,
             remainder: [0; 4],
             ready: [0; 8],
@@ -103,7 +116,12 @@ impl Default for Village {
 }
 
 impl Village {
-    fn valid(&self, limits: &Limits) -> bool {
+    fn valid(&self, capital: bool) -> bool {
+        let limits = if capital {
+            &RULES.limits.capital
+        } else {
+            &RULES.limits.settlement
+        };
         self.remainder.iter().all(|&part| part < 3600)
             && self.updated <= MAX_TIME
             && self
@@ -111,6 +129,18 @@ impl Village {
                 .iter()
                 .all(|&time| time <= self.updated + RULES.harvest_interval)
             && RULES.sites.iter().zip(self.levels).all(|(place, level)| {
+                if let Some(needs) = RULES.military.get(place) {
+                    return level == 0
+                        || (level <= RULES.military_limit
+                            && !(capital && RULES.outside_capital.contains(place))
+                            && needs.iter().all(|(key, minimum)| {
+                                RULES
+                                    .sites
+                                    .iter()
+                                    .position(|p| p == key)
+                                    .is_some_and(|i| self.levels[i] >= *minimum)
+                            }));
+                }
                 let limit = if place == "wall" {
                     limits.wall
                 } else if RULES.goods.contains(place) {
@@ -147,13 +177,13 @@ impl Progress {
             .iter()
             .position(|place| place == "villa")
             .unwrap();
-        self.capital.valid(&RULES.limits.capital)
+        self.capital.valid(true)
             && self.latest <= MAX_TIME
             && self.settlements.len() <= RULES.expansion.len()
             && self.settlements.iter().enumerate().all(|(i, settlement)| {
                 self.capital.levels[villa] >= RULES.expansion[i]
                     && valid_name(&settlement.name)
-                    && settlement.village.valid(&RULES.limits.settlement)
+                    && settlement.village.valid(false)
             })
     }
 }
@@ -388,6 +418,55 @@ mod tests {
     }
 
     #[test]
+    fn military_levels_require_local_buildings_and_survive_reopening() {
+        let file = path("military");
+        let old = serde_json::json!({
+            "stock": [940, 31, 2, 0],
+            "levels": [3,5,1,1,3,1,1,2,1,3,1,2,3,1,3,6]
+        });
+        let mut data = old.clone();
+        data["settlements"] = serde_json::json!([old]);
+        data["settlements"][0]["name"] = "Gaj".into();
+        let mut progress: Progress = serde_json::from_value(data).unwrap();
+        assert!(progress.valid());
+        assert_eq!(progress.capital.levels[15], 6);
+        assert_eq!(
+            progress.capital.levels,
+            progress.settlements[0].village.levels
+        );
+        progress.capital.levels[16..].copy_from_slice(&[1, 20, 5, 20, 0, 0]);
+        assert!(progress.valid());
+        for i in [20, 21] {
+            progress.capital.levels[i] = 1;
+            assert!(!progress.valid());
+            progress.capital.levels[i] = 0;
+        }
+        progress.settlements[0].village.levels[16..].copy_from_slice(&[1, 20, 5, 20, 1, 20]);
+        assert!(progress.valid());
+        for (index, level) in [
+            (0, 2),
+            (4, 2),
+            (16, 0),
+            (17, 19),
+            (18, 4),
+            (19, 19),
+            (20, 21),
+        ] {
+            let mut invalid = progress.clone();
+            invalid.settlements[0].village.levels[index] = level;
+            assert!(!invalid.valid());
+        }
+        let mut store = Store::open(file.clone()).unwrap();
+        store.found(0, "Las", None, 0).unwrap();
+        store.save_progress(0, progress.clone()).unwrap();
+        assert_eq!(
+            Store::open(file.clone()).unwrap().profile.progress[0],
+            progress
+        );
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
     fn migrated_villages_keep_their_fields_and_gain_a_wall() {
         let file = path("migration");
         let old = serde_json::json!({
@@ -403,7 +482,7 @@ mod tests {
         let mut progress = store.profile.progress[0].clone();
         assert_eq!(
             progress.capital.levels,
-            [3, 2, 1, 1, 1, 1, 1, 2, 1, 3, 1, 2, 3, 1, 3, 1]
+            [3, 2, 1, 1, 1, 1, 1, 2, 1, 3, 1, 2, 3, 1, 3, 1, 0, 0, 0, 0, 0, 0]
         );
         assert_eq!(progress.capital.stock, [940, 31, 2, 0]);
         progress.settlements.push(Settlement {

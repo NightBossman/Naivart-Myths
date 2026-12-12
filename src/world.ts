@@ -1,14 +1,16 @@
 // Moduł łączy mapy osady i pól ze wspólnym paskiem zapasów i oknami rozbudowy.
-import { ArrowDownToLine, ChevronDown, Clock, createElement, Crown, Flag, Hammer, Landmark, Tent, Wheat } from "lucide";
+import { ArrowDownToLine, Check, ChevronDown, Clock, createElement, Crown, Flag, Hammer, Landmark, LockKeyhole, Shield, Tent, Wheat } from "lucide";
 import { button, node } from "./controls";
 import { words as t } from "./text";
 import settlement from "./settlement.webp";
 import fields from "./fields.webp";
+import military from "./military.webp";
 
 import { gameTime } from "./clock";
 import {
   costs, develop, effect, expansion, funding, type Good, goods, harvest, isField, limits,
   advance, maximum, newSettlement, output, type Progress, rank, rates, reportAfter, resume, sites, storage, type Village,
+  isMilitary, requirements, trainingQueue,
 } from "./development";
 
 type Panel = (title: string, ...content: HTMLElement[]) => void;
@@ -34,6 +36,12 @@ const areas: Area[] = [
   [373, 546, 820, 830, 604, 765, "0 58%, 68% 0, 100% 10%, 100% 100%, 42% 88%"],
   [209, 452, 671, 696, 370, 613, "0 0, 87% 8%, 100% 35%, 32% 100%, 6% 52%"],
   [85, 314, 675, 885, 490, 833, "0 30%, 6% 0, 15% 0, 9% 29%, 13% 51%, 29% 69%, 62% 84%, 100% 89%, 100% 100%, 57% 94%, 21% 76%, 5% 55%"],
+  [650, 422, 1024, 755, 836, 709],
+  [215, 149, 595, 425, 398, 371],
+  [612, 65, 1095, 422, 850, 386],
+  [1120, 155, 1500, 418, 1306, 371],
+  [152, 432, 625, 755, 390, 688],
+  [1046, 452, 1556, 733, 1306, 688],
 ];
 
 function amount(good: Good, value: number, total = false) {
@@ -57,7 +65,7 @@ function inspect(index: number, village: Village, capital: boolean, panel: Panel
   const limit = maximum(place, capital);
   const maxed = level >= limit;
   const field = isField(place);
-  const portrait = node("div", "", field ? "portrait fields" : "portrait");
+  const portrait = node("div", "", field ? "portrait fields" : isMilitary(place) ? "portrait military" : "portrait");
   const [left, top, right, bottom] = place === "wall" ? [349, 729, 598, 927] : areas[index];
   const crop = Math.max(right - left, bottom - top);
   portrait.style.backgroundSize = `${mapWidth / crop * 100}% auto`;
@@ -67,17 +75,39 @@ function inspect(index: number, village: Village, capital: boolean, panel: Panel
 
   function benefit(n: number) {
     if (isField(place)) return t.hourly(output(village, n));
+    if (isMilitary(place)) {
+      const line = trainingQueue(place, n);
+      return line ? t.trainingTime(line.timeMultiplier) : "";
+    }
     const value = effect(place, n);
     return place === "granary" || place === "warehouse" ? t.count(value) : t.percent(value);
   }
   const summary = node("div", "", "summary");
   const details = node("div");
-  details.append(node("p", `${capital ? t.capital : t.settlement} · ${t.level(level)} / ${limit}`, "rank"),
-    node("p", t.effect[field ? "field" : place]),
-    node("strong", maxed ? benefit(level) : `${benefit(level)} → ${benefit(level + 1)}`));
+  const line = trainingQueue(place, level || 1);
+  const status = level ? `${t.level(level)} / ${limit}` : t.planned;
+  details.append(node("p", `${capital ? t.capital : t.settlement} · ${status}`, "rank"));
+  if (line) details.append(node("p", t.training[line.unitType]));
+  else if (!isMilitary(place) || place === "academy" || place === "rallyPoint") {
+    details.append(node("p", t.effect[field ? "field" : place]));
+  }
+  const preview = !level ? benefit(1) : maxed ? benefit(level) : `${benefit(level)} → ${benefit(level + 1)}`;
+  if (line || !isMilitary(place)) details.append(node("strong", preview));
   summary.append(portrait, details);
   const content: HTMLElement[] = [summary];
   const refresh: (() => void)[] = [];
+  if (line?.costMultiplier === 3) content.push(node("p", t.parallel, "space"));
+  if (line && limit) content.push(node("p", t.inactive, "space"));
+  const needs = requirements(village, place);
+  const blocked = needs.some(r => !r.met);
+  if (limit && !level && needs.length) {
+    const list = node("div", "", "requirements");
+    for (const { building, current, required, met } of needs) {
+      const label = t.requiredLevel(t.places[building], current, required);
+      list.append(button(label, met ? Check : LockKeyhole, () => visit(sites.indexOf(building)), met ? "primary" : ""));
+    }
+    content.push(node("p", t.requirements, "cost-title"), list);
+  }
   if (field) {
     const space = node("p", "", "space");
     const gather = button(t.gather, ArrowDownToLine, () => act("gather"));
@@ -95,17 +125,25 @@ function inspect(index: number, village: Village, capital: boolean, panel: Panel
       if (caption) caption.textContent = label;
     });
   }
-  if (maxed) {
+  if (!limit) {
+    content.push(node("p", t.outsideCapital, "rank"));
+    for (const { building, required } of needs) {
+      content.push(node("p", t.settlementRequirement(t.places[building], required), "space"));
+    }
+    content.push(button(t.settlements, Tent, manage));
+  } else if (maxed) {
     content.push(node("p", t.maximum, "rank"));
   } else {
     const price = costs(village, place, level + 1);
     const row = node("div", "", "costs");
     const items = goods.map((good, i) => amount(good, price[i]));
     row.append(...items);
-    const upgrade = button(t.upgrade, Hammer, () => act("upgrade"), "primary");
-    content.push(node("p", `${t.cost} · ${t.level(level + 1)}`, "cost-title"), row, upgrade);
+    const upgrade = button(level ? t.upgrade : t.build, Hammer, () => act("upgrade"), "primary");
+    content.push(node("p", `${level ? t.cost : t.buildingCost} · ${t.level(level + 1)}`, "cost-title"), row, upgrade);
     const { required } = funding(village, price);
-    const hint = required
+    const hint = required && rank(village, required) >= maximum(required, capital)
+      ? button(t.lowerCost, Landmark, () => visit(sites.indexOf("hall")))
+      : required
       ? button(t.needSpace(t.places[required]), Landmark, () => visit(sites.indexOf(required)))
       : node("p", "", "space");
     content.push(hint);
@@ -114,8 +152,8 @@ function inspect(index: number, village: Village, capital: boolean, panel: Panel
         item.classList.toggle("error", village.stock[i] < price[i]);
       });
       const { wait } = funding(village, price);
-      upgrade.disabled = wait > 0;
-      hint.hidden = !wait;
+      upgrade.disabled = blocked || wait > 0;
+      hint.hidden = !wait || blocked;
       if (!required && wait) hint.textContent = t.available(t.duration(wait));
     });
   }
@@ -202,6 +240,7 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
   const root = node("div", "", "world");
   const village = scene(settlement);
   const countryside = scene(fields);
+  const district = scene(military);
   const bar = node("header");
   const title = button(t.settlements, ChevronDown, manage, "village-name");
   const caption = node("span");
@@ -210,40 +249,45 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
   const tools = node("div", "", "tools");
   const stock = node("div", "", "stock");
 
-  const home = button(t.themes.village, Landmark, () => switchTo(false), "route");
-  const outside = button(t.fields, Wheat, () => switchTo(true), "route");
-  bar.append(title, home, outside, stock, tools);
-  root.append(village, countryside, bar);
+  const routes = new Map([
+    [village, button(t.themes.village, Landmark, () => switchTo(village), "route")],
+    [countryside, button(t.fields, Wheat, () => switchTo(countryside), "route")],
+    [district, button(t.military, Shield, () => switchTo(district), "route")],
+  ]);
+  bar.append(title, ...routes.values(), stock, tools);
+  root.append(...routes.keys(), bar);
 
   let progress: Progress;
   let paused = false;
   let lastSave = gameTime();
-  let onFields = false;
+  let current: HTMLElement = village;
   let selected = 0;
   let active: Village;
   let refresh: (() => boolean) | undefined;
   const markers = sites.map((place, index) => {
     const site = marker(areas[index], t.places[place], () => visit(index));
-    (isField(place) ? countryside : village).append(site.target);
+    (isField(place) ? countryside : isMilitary(place) ? district : village).append(site.target);
+    if (isMilitary(place)) site.target.classList.add("military-site");
     return site;
   });
 
-  function passage(layer: HTMLElement, area: Area, label: string, destination: boolean) {
+  function passage(layer: HTMLElement, area: Area, label: string, destination: HTMLElement) {
     const { target, medal } = marker(area, label, () => switchTo(destination));
     target.classList.add("passage");
-    medal.append(createElement(destination ? Wheat : Landmark, { "aria-hidden": "true" }));
+    medal.append(createElement(destination === countryside ? Wheat : Landmark, { "aria-hidden": "true" }));
     layer.append(target);
   }
-  passage(village, [680, 720, 980, 931, 834, 876], t.fields, true);
-  passage(countryside, [650, 310, 991, 582, 826, 542], t.themes.village, false);
+  passage(village, [680, 720, 980, 931, 834, 876], t.fields, countryside);
+  passage(countryside, [650, 310, 991, 582, 826, 542], t.themes.village, village);
+  passage(district, [680, 760, 980, 931, 834, 876], t.themes.village, village);
 
-  function switchTo(showFields: boolean) {
-    onFields = showFields;
-    root.classList.toggle("outside", onFields);
-    home.ariaPressed = String(!onFields);
-    outside.ariaPressed = String(onFields);
-    village.inert = onFields;
-    countryside.inert = !onFields;
+  function switchTo(destination: HTMLElement) {
+    current = destination;
+    for (const [layer, route] of routes) {
+      route.ariaPressed = String(layer === current);
+      layer.classList.toggle("active", layer === current);
+      layer.inert = layer !== current || root.classList.contains("scenic");
+    }
   }
 
   function visit(index: number) {
@@ -263,7 +307,7 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
       }, selected === i ? "primary" : "");
       const { building, field, wall } = i ? limits.settlement : limits.capital;
       const line = node("div");
-      line.append(entry, node("p", t.limits(building, field, wall), "limits"));
+      line.append(entry, node("p", t.limits(building, field, wall, maximum("barracks", !i)), "limits"));
       return line;
     });
     const requirement = expansion[progress.settlements.length];
@@ -355,11 +399,15 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
     markers.forEach(({ target, medal }, i) => {
       const level = active.levels[i];
       const limit = maximum(sites[i], !index);
-      target.ariaLabel = `${t.places[sites[i]]} · ${t.level(level)}`;
-      medal.textContent = t.count(level);
+      const locked = !limit || requirements(active, sites[i]).some(r => !r.met);
+      const status = !limit ? t.outsideCapital : locked ? t.blocked : level ? t.level(level) : t.build;
+      target.ariaLabel = `${t.places[sites[i]]} · ${status}`;
+      if (level) medal.textContent = t.count(level);
+      else medal.replaceChildren(createElement(locked ? LockKeyhole : Hammer, { "aria-hidden": "true" }));
+      target.classList.toggle("available", !level && !locked);
       if (same && previous.levels[i] !== level) highlight(medal);
       target.classList.toggle("advanced", level > 1);
-      target.classList.toggle("complete", level === limit);
+      target.classList.toggle("complete", !!limit && level === limit);
     });
   }
 
@@ -367,8 +415,7 @@ export function createWorld(name: string, panel: Panel, close: () => void, save:
     const added = progress && next.settlements.length > progress.settlements.length;
     progress = next;
     root.classList.toggle("scenic", scenic);
-    switchTo(onFields);
-    if (scenic) village.inert = countryside.inert = true;
+    switchTo(current);
     tools.replaceChildren(...buttons);
     select(added ? progress.settlements.length : selected);
   }
