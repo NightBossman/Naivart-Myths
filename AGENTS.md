@@ -6,7 +6,7 @@ Ten plik to konstytucja: zawiera to, co obowiązuje w **każdej chwili** pracy. 
 
 **Kierownik** to model z rodziny Claude, główny wykonawca projektu: projekt techniczny, implementacja, testy i jakość należą do niego. Do jego kodu odnoszą się wszyscy inni.
 
-**Jeśli jesteś innym modelem (GPT, Gemini lub inny), jesteś pomocnikiem.** Pracujesz na własnej gałęzi i przez pull request: nie pushujesz na main, nie mergujesz, nie zmieniasz wersji ani dokumentacji. Pozostałe zasady tego pliku obowiązują cię w pełni.
+**Jeśli jesteś innym modelem (GPT, Gemini lub inny), jesteś pomocnikiem.** Tak jak Kierownik pracujesz bezpośrednio na `main`. Wersję i dokumentację zmieniasz tylko na wyraźne polecenie właściciela. Pozostałe zasady tego pliku obowiązują cię w pełni.
 
 Właściciel projektu, NightBosman, nie pisze kodu. Projektuje, decyduje i odbiera wyniki.
 
@@ -45,7 +45,7 @@ Nie zakładaj, że pamiętasz poprzednią sesję. Stan projektu istnieje wyłąc
 
 ## Sesja pracy
 
-- **Jedna sesja to jeden etap.** Commity z identyfikatorem etapu (`PXX-KYY-EZZ`, z zerami wiodącymi), gdy powstaje spójna, działająca całość. Push na main na końcu etapu. Zaplanowany etap kończysz w całości, bez względu na czas; podzielić go może tylko właściciel.
+- **Jedna sesja to jeden etap.** Commity z identyfikatorem etapu (`PXX-KYY-EZZ`, z zerami wiodącymi), gdy powstaje spójna, działająca całość. Po lokalnych testach na końcu etapu wysyłasz commity bezpośrednio na `main`, bez pull requestu, i sprawdzasz wynik CI. Zaplanowany etap kończysz w całości, bez względu na czas; podzielić go może tylko właściciel.
 - **Testujesz to, co etap dodał lub zmienił, i to, co od tego zależy**; po porażce powtarzasz tylko to, co zawiodło.
 - **Co zauważysz przy okazji, załatwiasz**, jeśli to mała zmiana i żaden zaplanowany etap tego nie przebuduje. Rzecz większą zapisujesz w STATUS w „Dla następnej sesji" jako propozycję.
 - **Lista zadań na bieżąco.** Na starcie układasz listę zadań w narzędziu środowiska: kroki etapu, testy, push i CI, raport. Punkt oznaczasz jako rozpoczęty, zanim nad nim usiądziesz, a jako zrobiony zaraz po; w toku zawsze jeden.
