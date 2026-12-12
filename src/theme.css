@@ -1,6 +1,19 @@
 /* Arkusz składa ekran tytułowy i okna z motywem pergaminu i złoconego brązu. */
 @import "./tokens.css";
 * { box-sizing: border-box; }
+:where(html, dialog), dialog::backdrop { cursor: url("./cursors/arrow.svg") 2 2, default; }
+:where(button, summary, label:has(input[type="checkbox"]), input[type="checkbox"]) {
+  cursor: url("./cursors/choose.svg") 2 2, pointer;
+  &:active { cursor: url("./cursors/press.svg") 2 2, pointer; }
+}
+:where(form input, .licenses pre) { cursor: url("./cursors/text.svg") 16 16, text; }
+:where(input[type="range"]) {
+  cursor: url("./cursors/slide.svg") 16 16, ew-resize;
+  &:active { cursor: url("./cursors/drag.svg") 16 16, grabbing; }
+}
+body[aria-busy="true"], body[aria-busy="true"] *, :where(body[aria-busy="true"]) dialog::backdrop {
+  cursor: url("./cursors/wait.svg") 16 16, wait;
+}
 body {
   margin: 0;
   font: var(--body);
@@ -92,7 +105,6 @@ button {
   justify-content: center;
   padding: var(--small) var(--large);
   min-height: var(--hit);
-  cursor: pointer;
   transition: transform var(--speed), filter var(--speed);
   text-shadow: 0 1px var(--ivory);
 }
@@ -155,6 +167,7 @@ h2 { color: var(--clay); padding-inline: var(--large); font-size: 1.45em; }
 h2:focus { outline: none; }
 label { display: flex; align-items: center; justify-content: space-between; gap: var(--small); }
 form label { display: grid; justify-content: stretch; }
+.overlay-setting small { display: block; color: var(--clay); font-size: .76em; }
 input {
   width: 100%;
   border: 2px solid var(--copper);
@@ -169,7 +182,6 @@ input[type="checkbox"] {
   width: 1.45em;
   height: 1.45em;
   padding: 0;
-  cursor: pointer;
   box-shadow: inset 0 2px 3px var(--shade);
 }
 input[type="checkbox"]:checked { background: var(--action); }
@@ -205,7 +217,6 @@ input[type="range"] {
   height: 1.5em;
   accent-color: var(--teal);
   background: transparent;
-  cursor: pointer;
 }
 fieldset p { margin-block: var(--small); font-size: .9em; }
 .preview {
@@ -221,12 +232,12 @@ fieldset p { margin-block: var(--small); font-size: .9em; }
   text-shadow: 0 1px var(--veil);
 }
 @media (max-height: 640px) {
-  dialog:has(fieldset) { padding-block: var(--step); }
+  dialog:has(fieldset) { padding-block: var(--step); max-height: calc(100dvh - var(--step)); }
   dialog:has(fieldset) > :not(:first-child, .round) { margin-top: var(--small); }
   dialog:has(fieldset) h2 { min-height: var(--hit); }
 }
 dialog:has(details[open]) { width: min(92vw, 33em); }
-summary { text-align: center; cursor: pointer; color: var(--teal); text-decoration: underline; }
+summary { text-align: center; color: var(--teal); text-decoration: underline; }
 .licenses {
   animation: appear var(--speed);
   margin-top: var(--step);

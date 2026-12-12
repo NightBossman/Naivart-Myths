@@ -1,0 +1,9 @@
+<!-- Dwa groty pokazują kierunek regulacji głośności. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+  <g stroke="#431e10" stroke-width="2" stroke-linejoin="round">
+    <path fill="#f2bf61" d="m1 16 9-7-1 5h14l-1-5 9 7-9 7 1-5H9l1 5Z"/>
+    <path stroke="none" fill="#fff9dd" d="m3 16 5-4-1 4Zm26 0-5-4 1 4Z"/>
+    <path fill="#ffe38b" stroke-width="1.6" d="m16 7 6 9-6 9-6-9Z"/>
+    <path fill="#14584f" stroke="none" d="m16 11 3 5-3 5-3-5Z"/>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+<!-- Zdobiona kreska wyznacza miejsce wpisywania i zaznaczania tekstu. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+  <g stroke="#431e10" stroke-width="2" stroke-linejoin="round">
+    <path fill="#f2bf61" stroke-width="1.6" d="m8 3 8 2 8-2-1 4-5 1-1 8 1 8 5 1 1 4-8-2-8 2 1-4 5-1 1-8-1-8-5-1Z"/>
+    <path fill="#287568" stroke-width="1.3" d="m16 1 3 4-3 4-3-4Zm0 22 3 4-3 4-3-4Z"/>
+    <path stroke="#fff9dd" stroke-width="1.3" d="M16 10v12"/>
+  </g>
+</svg>

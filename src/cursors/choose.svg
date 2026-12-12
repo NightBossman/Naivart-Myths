@@ -1,0 +1,11 @@
+<!-- Słońce rozświetla grot nad dostępną akcją. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+  <g stroke="#431e10" stroke-width="2" stroke-linejoin="round">
+    <path fill="#ffe38b" d="M2 2 26 12 16 15 12 17 6 25Z"/>
+    <path fill="#fff9dd" stroke="none" d="M4 4 23 12 14 14 7 22Z"/>
+    <path fill="#e28c28" stroke="none" d="M4 4 14 14 7 22Z"/>
+    <path fill="#ffc34e" stroke-width="1.6" d="m20 9 2 7 6-3-3 6 6 2-6 2 3 6-6-3-2 5-2-5-6 3 3-6-6-2 6-2-3-6 6 3Z"/>
+    <circle cx="20" cy="21" r="5.5" fill="#14584f" stroke-width="1.5"/>
+    <path fill="#fff9dd" stroke="none" d="m20 17 3 4-3 4-3-4Z"/>
+  </g>
+</svg>

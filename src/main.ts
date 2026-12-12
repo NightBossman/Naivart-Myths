@@ -23,8 +23,11 @@ const keys = { back: "Escape", fullscreen: "F11" };
 let profile: Profile;
 let village: string | null = null;
 let scenic = false;
-let busy = false;
 document.title = APP_NAME;
+
+function busy() {
+  return document.body.ariaBusy === "true";
+}
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = "") {
   const element = document.createElement(tag);
@@ -36,11 +39,10 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", classNam
 function button(label: string, icon: IconNode, action: () => void, style = "") {
   const control = node("button", "", style);
   control.type = "button";
-  control.title = label;
   control.setAttribute("aria-label", label);
   control.append(createElement(icon, { "aria-hidden": "true" }));
   if (style !== "round") control.append(node("span", label));
-  control.onclick = () => { if (!busy) action(); };
+  control.onclick = () => { if (!busy()) action(); };
   return control;
 }
 
@@ -49,7 +51,7 @@ function currentTheme(): Theme {
 }
 
 function close() {
-  if (busy || !profile || !dialog.open || dialog.classList.contains("leaving")) return;
+  if (busy() || !profile || !dialog.open || dialog.classList.contains("leaving")) return;
   setMix(profile.settings.audio);
   setTheme(currentTheme());
   dialog.classList.add("leaving");
@@ -85,21 +87,20 @@ function fail(error: unknown) {
 }
 
 async function commit(command: string, data?: Record<string, unknown>, after?: () => void) {
-  if (busy) return;
-  busy = true;
+  if (busy()) return;
+  document.body.ariaBusy = "true";
   try {
     profile = await invoke<Profile>(command, data);
+    document.body.ariaBusy = "false";
     setMix(profile.settings.audio);
     document.body.classList.toggle("reduced", profile.settings.reduced);
-    busy = false;
     after?.();
     close();
     if (command === "configure") play("confirm");
     render();
   } catch (error) {
+    document.body.ariaBusy = "false";
     fail(error);
-  } finally {
-    busy = false;
   }
 }
 
@@ -109,7 +110,7 @@ function nameVillage(slot: number, previous: string | null) {
   const input = node("input");
   input.maxLength = 24;
   input.autocomplete = "off";
-  input.required = true;
+  input.setAttribute("aria-required", "true");
   const label = node("label", t.name);
   label.append(input);
   form.append(label);
@@ -117,9 +118,13 @@ function nameVillage(slot: number, previous: string | null) {
   const submit = button(t.found, Flag, () => {}, "primary");
   submit.type = "submit";
   form.append(submit, button(t.back, ArrowLeft, () => slots(true)));
-  input.oninvalid = () => play("error");
   form.onsubmit = event => {
     event.preventDefault();
+    if (!input.value.trim()) {
+      input.focus();
+      fail("name");
+      return;
+    }
     void commit("found", { slot, previous, name: input.value }, () => {
       village = profile.villages[slot];
       play("found");
@@ -157,7 +162,11 @@ function options() {
   const full = toggle(t.full, profile.settings.fullscreen);
   const reduced = toggle(t.reduced, profile.settings.reduced);
   const rtss = toggle(t.rtss, profile.settings.rtss);
-  rtss.row.title = t.rtssHint;
+  const overlay = node("div", "", "overlay-setting");
+  const hint = node("small", t.rtssHint);
+  hint.id = "rtss-hint";
+  rtss.input.setAttribute("aria-describedby", hint.id);
+  overlay.append(rtss.row, hint);
   const mute = toggle(t.mute, audio.muted);
   mute.input.onchange = () => {
     audio.muted = mute.input.checked;
@@ -207,7 +216,7 @@ function options() {
   select(currentTheme());
   sound.append(node("legend", t.sound), mute.row, volume("master"), volume("music"),
     volume("effects"), node("p", t.listen), preview);
-  panel(t.options, full.row, reduced.row, rtss.row, sound, button(t.apply, Check, () => {
+  panel(t.options, full.row, reduced.row, overlay, sound, button(t.apply, Check, () => {
     const settings = {
       fullscreen: full.input.checked, reduced: reduced.input.checked, rtss: rtss.input.checked, audio,
     };
@@ -295,7 +304,7 @@ document.onkeydown = event => {
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
   if (!event.repeat) wakeAudio();
   if (event.key === keys.fullscreen) event.preventDefault();
-  if (event.repeat || dialog.open || busy || !profile) return;
+  if (event.repeat || dialog.open || busy() || !profile) return;
   if (event.key === keys.fullscreen) toggleScreen();
   if (event.key === keys.back) {
     event.preventDefault();
